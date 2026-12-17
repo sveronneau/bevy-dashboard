@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.bevy-manager/
+*.log
+.env
+bevy-manager.config.json
+.DS_Store
+Thumbs.db
