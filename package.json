@@ -1,0 +1,27 @@
+{
+  "name": "bevy-community-manager",
+  "version": "1.0.0",
+  "description": "Production tool for Bevy chapter organizers integrating Community Assistant MCP, Bevy public GET APIs, and detailed event reporting.",
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "bin": {
+    "bevy-manager": "./dist/src/cli/index.js"
+  },
+  "scripts": {
+    "lint": "node scripts/lint.mjs",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.json",
+    "postbuild": "node scripts/build-assets.mjs",
+    "pretest": "npm run build",
+    "test": "node scripts/run-tests.mjs",
+    "start": "node dist/src/cli/index.js serve"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
