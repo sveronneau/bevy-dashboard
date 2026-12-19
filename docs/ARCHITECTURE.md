@@ -241,7 +241,7 @@ flowchart TD
     Format -->|"json"| OutJson["Pretty-printed JSON"]
     Format -->|"markdown"| OutMd["Markdown tables + highlights + playbook"]
     Format -->|"csv"| OutCsv["RFC 4180, 31-col CSV_REPORT_HEADERS, '=' '+' '-' '@' tab CR formula-prefix neutralized"]
-    Format -->|"html"| OutHtml["Escaped HTML5, Google CSS vars, light/dark color-scheme, text-scale, inline SVG bars & trajectory chart"]
+    Format -->|"html"| OutHtml["Escaped HTML5, Google CSS vars, light/dark color-scheme, text-scale, CSS-tokenized .svg-* classes & forced-colors overrides"]
 ```
 
 For `buildChapterReport()`:
@@ -280,7 +280,7 @@ Route-specific framing and CSP headers:
 
 ### 5.2 CSRF & Login-CSRF Protections
 
-Every mutating `POST` route (`/api/config`, `/api/config/reset`, `/api/auth/login`, `/api/auth/logout`, `/api/mcp/workflows/:workflow`) runs `validatePostCsrf(req)` and `readJsonBody(req)`:
+Every mutating `POST` route (`/api/config`, `/api/config/reset`, `/api/auth/login`, `/api/auth/complete`, `/api/auth/logout`, `/api/mcp/workflows/:workflow`) runs `validatePostCsrf(req)` and `readJsonBody(req)`:
 1. **`Host` Validation (`403 CSRF_INVALID_HOST`)**: Permits only `127.0.0.1`, `localhost`, `[::1]`, `::1`, or the configured non-wildcard `serverHost`, and verifies the port (when specified) matches the listening server port.
 2. **`Sec-Fetch-Site` Check (`403 CSRF_SEC_FETCH_SITE`)**: Rejects `cross-site` and `same-site` requests.
 3. **`Origin` Check (`403 CSRF_INVALID_ORIGIN` / `403 CSRF_CROSS_ORIGIN`)**: When an `Origin` header is present, it must parse cleanly and match the validated `Host` origin exactly.
@@ -289,7 +289,8 @@ Every mutating `POST` route (`/api/config`, `/api/config/reset`, `/api/auth/logi
 
 **Login-CSRF (`bevy_oauth_bind`)**:
 - `POST /api/auth/login` generates a 32-byte random `bindingToken` paired with the single-use `state` (10-minute TTL, cleared whenever `/api/config` or `/api/config/reset` runs) and sets `Set-Cookie: bevy_oauth_bind=<encoded>; HttpOnly; SameSite=Lax; Path=/; Max-Age=600`.
-- `GET /api/auth/callback` consumes `pendingLogins.get(state)` on first sight, verifies `bevy_oauth_bind` using `crypto.timingSafeEqual`, and clears the cookie (`Max-Age=0`) on every outcome.
+- `GET /api/auth/callback` and `POST /api/auth/complete` (remote callback paste fallback) consume `pendingLogins.get(state)` on first sight, verify `bevy_oauth_bind` using `crypto.timingSafeEqual`, and clear the cookie (`Max-Age=0`) on every outcome.
+- `getEffectiveRedirectUri()` defaults to RFC 8252 loopback `http://127.0.0.1:<port>/api/auth/callback` even when `serverHost` is a non-loopback LAN IP, unless an explicit `oauthRedirectUri` (e.g., an `https://` proxy URL) is configured.
 
 ### 5.3 Complete Route Reference
 
@@ -316,6 +317,7 @@ Every mutating `POST` route (`/api/config`, `/api/config/reset`, `/api/auth/logi
 |---|---|---|---|
 | `POST /api/auth/login` | Optional `{ scopes?: string[] \| string }` | `200 { authorizationUrl, state }` + `Set-Cookie: bevy_oauth_bind=...` | `400 CONFIG_MISSING_URL`, `502 AUTH_DISCOVERY_FAILED`, `403 CSRF_*`, `413`, `415`. |
 | `GET /api/auth/callback` | Query: `state`, `code`, `error`, `error_description` | `200 text/html` (`renderCallbackHtml`) + clears `bevy_oauth_bind` cookie. | `400` missing state / exchange error, `403` invalid/expired state or missing/mismatched `bevy_oauth_bind`. |
+| `POST /api/auth/complete` | `{ callbackUrl: string }` | `200 { ok: true, authenticated: true, mcpEndpoint, health }` + clears `bevy_oauth_bind` cookie. | `400 CONFIG_INVALID` / missing state, `403 CSRF_*` or invalid/expired state or missing/mismatched `bevy_oauth_bind`, `413`, `415`. |
 | `POST /api/auth/logout` | `{}` | `200 { ok: true, authenticated: false }` — deletes stored token and closes MCP client session. | `403 CSRF_*`, `413`, `415`. |
 
 #### Public API Proxy (`/api/public/*`)

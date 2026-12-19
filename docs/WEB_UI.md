@@ -46,18 +46,18 @@ The Web Organizer Dashboard uses a design system inspired by `https://developers
 
 ---
 
-## 2. Header Status Badges, Runtime Config & Session Persistence
+## 3. Header Status Badges, Runtime Config & Session Persistence
 
-### 2.1 Header Badges
+### 3.1 Header Badges
 
 Three live status indicators sit inside `.header-badges`:
 1. **`#badge-community`** (`<button>`): Displays `Community: <url>` (green `.badge-ok`) when configured or `Community: Not configured (click to set)` (amber `.badge-warn`). Clicking switches to `#tab-auth` and focuses `#cfg-community-url`.
 2. **`#badge-chapter`** (`<button>`): Displays `Chapter: <title> (<id>)` (`.badge-ok`) when a session chapter is active or `Chapter: Not set (click to set)` (`.badge-neutral`). Clicking opens the native `<dialog id="chapter-picker-dialog" closedby="any">` quick-switch modal to set, search, or clear the active chapter without leaving the current tab (or jump to Connection Settings).
 3. **`#badge-auth`** (`<span>`): Displays `MCP Auth: Connected` (`.badge-ok`) or `MCP Auth: Signed out` (`.badge-warn`).
 
-### 2.2 `window.sessionStorage` Persistence (Zero Secrets)
+### 3.2 `window.sessionStorage` Persistence (Zero Secrets)
 
-Client-side state persists across page reloads within the browser tab via three `sessionStorage` keys containing **public identifiers only** (tokens and `organizerSessionId` are never written to browser storage):
+Client-side state persists across page reloads within the browser tab via five `sessionStorage` keys containing **public identifiers and UI preferences only** (tokens and `organizerSessionId` are never written to browser storage):
 
 | Key | Stored Shape | Purpose |
 |---|---|---|
@@ -65,6 +65,7 @@ Client-side state persists across page reloads within the browser tab via three 
 | `bevy_manager_session_event` | `{ id, title, startDate }` | Remembers the currently selected event for Single Event Reports (`#report-target` and `#report-selected-event-info`). |
 | `bevy_manager_session_community` | `string \| null` | Tracks the active `communityUrl`; switching to a different community automatically clears stale chapter and event session state. |
 | `bevy_manager_hero_compact` | `'true' \| 'false'` | Remembers whether the organizer compacted the hero banner across reloads. |
+| `bevy_manager_gate_skip_public` | `'true'` | Remembers if the organizer explicitly bypassed the Step 1 OAuth gate to use public read-only mode in the current tab. |
 
 **Public Slug vs. MCP Numeric ID Syncing (`setSessionChapter` & `resolveSessionChapterMetadata`)**:
 - Public API inputs (`#cfg-default-chapter`, `#events-chapter`, `#report-event-search-chapter`, and `#report-target` when `#report-scope` is `chapter`) receive `getPublicChapterValue()` (`slug || id || input`, e.g., `gdg-montreal`).
@@ -72,7 +73,7 @@ Client-side state persists across page reloads within the browser tab via three 
 - When a user enters a slug or ID without full metadata (and `health.configured` is true), `resolveSessionChapterMetadata()` queries `/api/public/chapters?search=<ref>` in the background to enrich `{ id, slug, title }` so MCP forms automatically receive the numeric ID (e.g., `954`).
 - `applyChapterToInput()` only overwrites inputs that are empty or match the previous session chapter value (`force: true` overrides on explicit selection or reset).
 
-### 2.3 Ad-hoc Runtime Config & RAM-Only `organizerSessionId`
+### 3.3 Ad-hoc Runtime Config & RAM-Only `organizerSessionId`
 
 On `#panel-auth`, `#form-adhoc-config` lets organizers configure the server at runtime without restarting:
 - Placeholder values illustrate the recommended GDG defaults: `https://gdg.community.dev` (`#cfg-community-url`) and `gdg-montreal` / `954` (`#cfg-default-chapter`). Note that `./bevy-manager.config.json` is `.gitignore`d in the repository; if no config file, env var, or CLI flag is set, the server starts unconfigured until updated here.
@@ -82,11 +83,11 @@ On `#panel-auth`, `#form-adhoc-config` lets organizers configure the server at r
 
 ---
 
-## 3. Workspace Tabs Walkthrough
+## 4. Workspace Tabs Walkthrough
 
 Top-level navigation uses `<div role="tablist" aria-label="Organizer Dashboard Views">` with full `ArrowLeft` / `ArrowRight` / `Home` / `End` keyboard navigation (`activateTab`) and URL hash synchronization (`#tab=public|mcp|reports|auth` via `history.replaceState` with allowlisted keys only).
 
-### 3.1 Tab 1: Public Explorer (`#tab-public` / `#panel-public`)
+### 4.1 Tab 1: Public Explorer (`#tab-public` / `#panel-public`)
 
 All operations in this tab call strictly read-only `/api/public/*` endpoints (`GET` only, no credentials):
 - **Guided Cold-Start Starters**: On initial load when `health.configured` is true, empty panels display 1-click `.starter-box` CTAs (`Load Chapters`, `Load Recent Events`) or auto-load the active `sessionChapter`'s first page of events.
@@ -96,7 +97,7 @@ All operations in this tab call strictly read-only `/api/public/*` endpoints (`G
   - **Inspect Event** renders `renderEventSnapshot()` inline inside `#public-event-detail-output` (with an **Open in Event Reports** CTA, event metadata, chapter, speakers, agenda, co-hosted chapters, warnings).
   - **Load Co-hosts** (`#btn-public-cohosts`) fetches `/api/public/events/:id/cohosts`.
 
-### 3.2 Tab 2: Organizer Assistant (MCP) (`#tab-mcp` / `#panel-mcp`)
+### 4.2 Tab 2: Organizer Assistant (MCP) (`#tab-mcp` / `#panel-mcp`)
 
 Requires OAuth 2.1 authentication (`#badge-auth` connected):
 - **Unauthenticated Callout (`#mcp-auth-callout`)**: Displays an inline warning and **Go to Connection & Auth** button when `health.authenticated` is false.
@@ -110,7 +111,7 @@ Requires OAuth 2.1 authentication (`#badge-auth` connected):
   5. `5. Chapter Info` (`#form-mcp-chapter-info`) -> `chapter-info` (read-only when optional fields are blank; updates when any field is populated)
   6. `6. Search & 7. Virtual Transcripts` (`#form-mcp-search` -> `search`, `#btn-list-transcripts` / `#form-mcp-transcripts` -> `transcripts`)
 
-### 3.3 Tab 3: Event Reports (`#tab-reports` / `#panel-reports`)
+### 4.3 Tab 3: Event Reports (`#tab-reports` / `#panel-reports`)
 
 Generates single-event or chapter-rollup reports via `GET /api/reports/event/:id` and `GET /api/reports/chapter/:chapter`:
 
@@ -152,7 +153,7 @@ When `format === 'html'`, the dashboard renders a rich preview **without** using
 - Recursively clones `doc.body.childNodes` through strict allowlists (`SAFE_HTML_REPORT_TAGS`, `SAFE_SVG_REPORT_TAGS`, `SAFE_SVG_ATTRS`, `SAFE_SVG_CLASSES`, `SAFE_HTML_REPORT_CLASSES`), stripping scripts, inline styles, and event handlers, wrapping `<table>` in keyboard-accessible `.table-wrap` regions, and validating `<a href>` with `isSafeHttpUrl()`.
 - Displays an `.html-report-toolbar` containing an **Open in New Tab** link (`target="_blank" rel="noopener noreferrer"`) pointing directly to the `/api/reports/...` URL (which is served under `REPORT_HTML_CSP_HEADER`).
 
-### 3.4 Tab 4: Connection & Auth (`#tab-auth` / `#panel-auth`)
+### 4.4 Tab 4: Connection & Auth (`#tab-auth` / `#panel-auth`)
 
 - **Ad-hoc Runtime Configuration (`#form-adhoc-config`)** with collapsible `<details class="advanced-settings">` (`agentSetupUrl`, `oauthRedirectUri`, `requestTimeoutMs`, `publicMaxPages`, `allowInsecureHttp`) and dynamic `#cfg-session-hint`.
 - **Community Assistant OAuth 2.1**:
@@ -161,7 +162,7 @@ When `format === 'html'`, the dashboard renders a rich preview **without** using
 
 ---
 
-## 4. Native Modal Dialogs & Form Validation
+## 5. Native Modal Dialogs & Form Validation
 
 - **Native `<dialog id="detail-dialog" closedby="any">` & `<dialog id="chapter-picker-dialog" closedby="any">`**:
   - Use native top-layer `.showModal()`, `closedby="any"` light-dismiss with a shared `wireDialogBackdropClose()` `pointerdown`/`pointerup` fallback, and progressive `100dvh` height limits (`100vh` fallback) for mobile browsers.
@@ -173,7 +174,7 @@ When `format === 'html'`, the dashboard renders a rich preview **without** using
 
 ---
 
-## 5. Strict CSP & Modern Web Guidance (MWG) Invariants
+## 6. Strict CSP & Modern Web Guidance (MWG) Invariants
 
 Every UI change is gated by `npm run lint` (`scripts/lint.mjs`) and `src/web/server.ts` headers:
 

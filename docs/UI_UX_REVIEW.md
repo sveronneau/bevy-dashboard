@@ -1,6 +1,6 @@
 # Web Organizer Dashboard — UI/UX Review & Concrete Change Proposals
 
-> **Status:** All 16 proposals (`P0-1`–`P0-5`, `P1-1`–`P1-7`, `P2-1`–`P2-4`) have been implemented in the current working tree (`src/web/public/index.html`, `src/web/public/styles.css`, `src/web/public/app.js`, and `src/reporting/formatters.ts`). See [WEB_UI.md](WEB_UI.md) for the updated user & engineering guide.
+> **Status:** All 16 proposals (`P0-1`–`P0-5`, `P1-1`–`P1-7`, `P2-1`–`P2-4`) have been implemented on branch `feat/ux-redesign-and-docs` (PR #2) (`src/web/public/index.html`, `src/web/public/styles.css`, `src/web/public/app.js`, and `src/reporting/formatters.ts`). See [WEB_UI.md](WEB_UI.md) for the updated user & engineering guide.
 
 ## 1. Executive Summary & Evaluation Scope
 

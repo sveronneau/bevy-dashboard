@@ -167,36 +167,42 @@ Start the server (`npm start` or `node dist/src/cli/index.js serve`) and open `h
 
 ### Dashboard Highlights
 
-- **Design Language**: Redesigned UI inspired by `https://developers.google.com/program` and `https://gdg.community.dev/`, featuring a 4-color `.google-accent-bar`, sticky frosted `.site-header` with GDG bracket logo, `.hero-banner` with quick CTAs (`Open Event Reports`, `Configure Connection`), Material 3 pill buttons/tabs, Google palette tokens, tabular numerals, light/dark `color-scheme`, OS `text-scale: scale`, `forced-colors: active`, and `prefers-reduced-motion` support.
+- **2-Step OAuth & Chapter Onboarding Gate (`#onboarding-gate`)**:
+  - Starts with **Step 1 — Bevy OAuth 2.1 + PKCE Sign-In** (auto-configuring `https://gdg.community.dev`, inline error recovery with collapsible advanced options, optional remote callback paste form via `POST /api/auth/complete`, and a **Continue in Public Mode** escape hatch).
+  - Once authenticated, advances to **Step 2 — Select Your Chapter** (loads `/api/public/chapters` immediately and lets the organizer search/select their chapter slug or numeric ID before entering the workspace).
+  - Signing out returns cleanly to Step 1.
+- **Design Language**: Redesigned UI inspired by `https://developers.google.com/program` and `https://gdg.community.dev/`, featuring a 4-color `.google-accent-bar`, sticky frosted `.site-header` with GDG bracket logo, collapsible `.hero-banner` with quick CTAs (`Open Event Reports`, `Configure Connection`, `Compact Banner`), sticky dismissible `.banner-region` status/error notifications, `withBusyAction()` duplicate-submit/`aria-busy` guards, Material 3 pill buttons/tabs, CSS-tokenized `.svg-*` charts, Google palette tokens, tabular numerals, light/dark `color-scheme`, OS `text-scale: scale`, `forced-colors: active`, and `prefers-reduced-motion` support.
 - **Header Badges & Session Persistence**:
-  - Clickable `#badge-community` and `#badge-chapter` jump directly to Connection & Auth settings; `#badge-auth` shows live MCP OAuth state.
-  - `window.sessionStorage` persists public identifiers only (zero secrets): `bevy_manager_session_chapter` (`{ id, slug, title, input }`), `bevy_manager_session_event` (`{ id, title, startDate }`), and `bevy_manager_session_community`.
-  - Setting an active chapter (e.g., `gdg-montreal` / `954`) automatically populates public chapter inputs with `slug || id || input` and MCP numeric chapter inputs with `id || input || slug`; switching `communityUrl` clears stale chapter/event session state.
-- **4 Accessible Workspace Tabs** (full `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard navigation):
-  1. **Public Explorer**: Load chapters (clicking a chapter title sets the active session chapter), search public events (opening full snapshots in a native `<dialog id="detail-dialog" closedby="any">` modal), and inspect event snapshots & co-hosts.
-  2. **Organizer Assistant (MCP)**: Discover server tools and run all 7 organizer workflows (6 workflow cards + structured JSON output viewer).
+  - Clickable `#badge-community` jumps to Connection & Auth settings; clickable `#badge-chapter` opens the native `<dialog id="chapter-picker-dialog" closedby="any">` quick-switch modal to set, search, or clear the active chapter without leaving the current tab; `#badge-auth` shows live MCP OAuth state.
+  - `window.sessionStorage` persists public identifiers and UI prefs only (zero secrets): `bevy_manager_session_chapter` (`{ id, slug, title, input }`), `bevy_manager_session_event` (`{ id, title, startDate }`), `bevy_manager_session_community`, `bevy_manager_hero_compact`, and `bevy_manager_gate_skip_public`.
+  - Setting an active chapter (e.g., `gdg-montreal` / `954`) triggers `resolveSessionChapterMetadata()` to populate public chapter inputs with `slug || id || input` and MCP numeric chapter inputs with `id || input || slug`; switching `communityUrl` clears stale chapter/event session state.
+- **4 Accessible Workspace Tabs** (full `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard navigation + `#tab=public|mcp|reports|auth` URL hash sync):
+  1. **Public Explorer**: Guided cold-start starters (or auto-load when a chapter is set), Chapters Directory (clicking a chapter title sets the active session chapter), Public Events (with **Snapshot** modal via native `<dialog id="detail-dialog" closedby="any">` and **Report** handoff into Event Reports), and inline Event Snapshot & Co-hosts (with **Open in Event Reports** CTA).
+  2. **Organizer Assistant (MCP)**: Inline unauthenticated callout (`#mcp-auth-callout`), tool discovery, prominent **Workflow Result** card (`#mcp-result-card`) positioned above the 6 workflow cards (rendering structured tables/KPIs/quick actions above collapsible raw JSON), Check-In mutual requirement cue & client-side validation, and `#draft-start-picker` (`datetime-local` + **Fill Next Week (+7d)** + ISO 8601 validation).
   3. **Event Reports**:
      - Switch between **Single Event Report** and **Chapter Rollup Report**.
-     - Integrated **Find & Select Event** subpanel (`#report-event-finder`) inside `#form-reports` with auto-filled active chapter, IME-safe `Enter` handling, and one-click row selection (`#report-selected-event-info`). Year filter inputs were intentionally removed from the Web UI.
-     - **JSON Single Event Report**: Executive KPI strip + 4 accessible nested subtabs:
-       - *Forecast & Strategy*: Interactive SVG trajectory chart, 4-slider live **What-If Simulator** (Capacity Adjustment, Daily Registration Pace, Final-Week Surge Multiplier, Avg Price Adjustment), bottlenecks, scenarios, tier projections, weekly milestones, and prioritized Strategy Playbook.
+     - Integrated **Find & Select Event** subpanel (`#report-event-finder`) inside `#form-reports` with auto-filled active chapter, status filter (`#report-event-search-status`), pagination (**Previous** / **Next** / **Load All Pages**), **Clear Selection**, IME-safe `Enter` handling, and one-click row selection (`#report-selected-event-bar`). Year filter inputs were intentionally removed from the Web UI; **Download Export** uses `fetch()` + `Blob` + `URL.createObjectURL()` so HTTP errors show in-place.
+     - **JSON Chapter Rollup Report**: Post-load interactive year-filter pills (`All Years` + available years) recomputing KPIs in memory, plus per-row **Inspect Report** single-event drilldown.
+     - **JSON Single Event Report**: Executive KPI strip + 4 instance-scoped accessible nested subtabs with count labels:
+       - *Forecast & Strategy*: CSS-tokenized SVG trajectory chart, 4-slider live **What-If Simulator** (with **Reset to Baseline**, dynamic capacity bounds, and free/assumed `$15` baseline unit-price disclosure), bottlenecks, scenarios, tier projections, weekly milestones, and prioritized Strategy Playbook.
        - *Revenue & Discounts*: Discount-rate revenue tables with inline SVG progress bars, tier fill bars, and paid/abandoned order cards.
-       - *Tiers & Promo Codes*: Public vs. hidden tier tables, per-tier segmented SVG mix cards (Full/Discounted/Comp), and live promo code search filter.
+       - *Tiers & Promo Codes*: Public vs. hidden tier tables, per-tier segmented SVG mix cards (Full/Discounted/Comp), and live promo code search filter with match counter.
        - *Event Details & Program*: Metadata, highlights, speakers, agenda, co-hosts, partners/sponsors, engagement/transcripts, analytics dashboards, warnings, and collapsible Raw JSON payload.
-     - **HTML Report Preview**: `renderSafeHtmlReport()` parses server-generated HTML with `DOMParser` and clones nodes exclusively through strict tag/SVG/class/URL allowlists, paired with an **Open in New Tab** toolbar link.
-  4. **Connection & Auth**: Ad-hoc runtime configuration (`POST /api/config`) without restarting the server—including RAM-only `organizerSessionId` (`type="password"`, never saved to `sessionStorage` or disk, cleared from the input on submit), **Clear Session Cookie**, **Reset to Startup Defaults**, collapsible Advanced Connection Settings, OAuth 2.1 popup sign-in/sign-out/refresh, and the Active Sanitized Configuration table.
+     - **HTML Report Preview**: `renderSafeHtmlReport()` parses server-generated HTML with `DOMParser` and clones nodes exclusively through strict tag/SVG/class (`SAFE_SVG_CLASSES`)/URL allowlists, paired with an **Open in New Tab** toolbar link.
+  4. **Connection & Auth**: Ad-hoc runtime configuration (`POST /api/config`) without restarting the server—including RAM-only `organizerSessionId` (`type="password"`, never saved to `sessionStorage` or disk, cleared from the input on submit, with dynamic `#cfg-session-hint`), **Clear Session Cookie**, **Reset to Startup Defaults**, collapsible Advanced Connection Settings, OAuth 2.1 popup sign-in/sign-out/refresh (with auto-refresh on tab `focus` / `visibilitychange`), and the Active Sanitized Configuration table.
 
 ### HTTP API Endpoints (`src/web/server.ts`)
 
 | Method & Path | Query / Body Parameters | Behavior & Notes |
 |---|---|---|
 | `GET /`, `/index.html`, `/styles.css`, `/app.js` | — | Serves dashboard assets (`Cache-Control: no-cache`, `STRICT_CSP_HEADER`). |
-| `GET /api/health` | — | Returns `{ ok, configured, communityUrl, mcpEndpoint, authenticated, hasOrganizerSession, redirectUri }` (works before `communityUrl` is set). |
+| `GET /api/health` | — | Returns `{ ok, configured, communityUrl, mcpEndpoint, authenticated, hasOrganizerSession, redirectUri }` (works before `communityUrl` is set). `redirectUri` defaults to RFC 8252 loopback `http://127.0.0.1:<port>/api/auth/callback` even when bound to a non-loopback `serverHost`. |
 | `GET /api/config` | — | Returns `sanitizeConfig(activeConfig)` (`hasOrganizerSession` boolean; zero secrets/tokens). |
 | `POST /api/config` | JSON `RuntimeConfigPatch` | Applies mutable runtime config in memory, rebuilds clients, clears pending logins, returns `{ ok, config, health }`. Rejects immutable keys (`tokenStorePath`, `serverHost`, `serverPort`) with `400`. |
 | `POST /api/config/reset` | `{}` | Restores server startup configuration and returns `{ ok, config, health }`. |
 | `POST /api/auth/login` | Optional `{ scopes }` | Starts OAuth 2.1 + PKCE flow, returns `{ authorizationUrl, state }`, sets `HttpOnly; SameSite=Lax` cookie `bevy_oauth_bind` (10-min TTL). |
 | `GET /api/auth/callback` | `state`, `code`, `error`, `error_description` | Verifies single-use `state` and constant-time `bevy_oauth_bind` cookie; renders HTML completion/error page. |
+| `POST /api/auth/complete` | `{ callbackUrl }` | Completes OAuth from a pasted remote callback URL; enforces full CSRF checks, single-use `state`, and constant-time `bevy_oauth_bind` cookie. |
 | `POST /api/auth/logout` | `{}` | Clears stored OAuth token for active config and closes MCP client. |
 | `GET /api/public/chapters` | `search`, `page`, `pageSize`, `allPages` | Read-only proxy (`/api/public/*` returns `405 Method Not Allowed` with `Allow: GET` for non-`GET`). |
 | `GET /api/public/chapters/:chapter/events` | `status`, `search`, `year` (`1970..2100` or `all`), `page`, `pageSize`, `allPages` | Defaults to `allPages=true` when `search` or `year` is supplied. |
@@ -219,7 +225,7 @@ Start the server (`npm start` or `node dist/src/cli/index.js serve`) and open `h
 - **Zero Unsafe DOM Sinks or Inline Style Mutations**: `scripts/lint.mjs` fails if `app.js` uses `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, or `setAttribute('style', ...)`.
 - **MWG Invariants Enforced by `scripts/lint.mjs`**:
   - `<meta name="color-scheme" content="light dark">` and `<meta name="text-scale" content="scale">` in `index.html`.
-  - Native `<dialog id="detail-dialog" closedby="any">` without redundant `role="dialog"` or `aria-modal`.
+  - Native `<dialog id="detail-dialog" closedby="any">` and `<dialog id="chapter-picker-dialog" closedby="any">` without redundant `role="dialog"` or `aria-modal`.
   - `dialog:modal { overscroll-behavior: contain; }` in `styles.css`, with no `body:has(dialog[open])` scroll locks or `html { font-size: ... }` root overrides.
   - Repository hygiene scan blocking personal user paths, GitHub tokens, and API key literals.
 - **CSRF & Login-CSRF Defenses**: All mutating `POST` routes require `Content-Type: application/json`, a `1 MB` max body, trusted `Host` (matching active host & bound port), matching `Origin` (when present), and `Sec-Fetch-Site` rejecting `cross-site` / `same-site`. OAuth login binds single-use `state` to the `HttpOnly; SameSite=Lax` `bevy_oauth_bind` cookie verified via `crypto.timingSafeEqual`.
