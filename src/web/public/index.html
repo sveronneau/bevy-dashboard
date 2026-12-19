@@ -9,13 +9,24 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <div class="google-accent-bar" aria-hidden="true"></div>
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
   <header class="site-header">
     <div class="header-inner">
       <div class="brand">
-        <h1>Bevy Community Manager</h1>
-        <p class="subtitle">Chapter Operations, Public Explorer &amp; Event Reporting</p>
+        <div class="brand-row">
+          <svg class="brand-logo" viewBox="0 0 36 24" width="36" height="24" aria-hidden="true">
+            <path d="M13 4L5 12L13 20" fill="none" stroke="#4285F4" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M23 4L31 12L23 20" fill="none" stroke="#34A853" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="15" cy="12" r="2.2" fill="#EA4335"/>
+            <circle cx="21" cy="12" r="2.2" fill="#FBBC04"/>
+          </svg>
+          <div>
+            <h1>Bevy Community Manager</h1>
+            <p class="subtitle">GDG Chapter Operations, Public Explorer &amp; Event Analytics</p>
+          </div>
+        </div>
       </div>
       <div class="header-badges" aria-label="Connection Summary">
         <button
@@ -36,8 +47,130 @@
   </header>
 
   <main id="main-content" class="container">
-    <div id="status-banner" class="banner banner-status" role="status" aria-live="polite" hidden></div>
-    <div id="error-banner" class="banner banner-error" role="alert" aria-live="assertive" hidden></div>
+    <section id="onboarding-gate" class="onboarding-gate" aria-labelledby="onboarding-title" hidden>
+      <div class="onboarding-card card">
+        <div class="onboarding-steps" aria-label="Setup Steps">
+          <div id="gate-step-ind-1" class="step-pill is-active">
+            <span class="step-num" aria-hidden="true">1</span>
+            <span>OAuth Sign-In</span>
+          </div>
+          <div class="step-connector" aria-hidden="true"></div>
+          <div id="gate-step-ind-2" class="step-pill">
+            <span class="step-num" aria-hidden="true">2</span>
+            <span>Select Your Chapter</span>
+          </div>
+        </div>
+
+        <div id="gate-step-auth" class="onboarding-step-panel">
+          <span class="hero-eyebrow">Organizer Sign-In</span>
+          <h2 id="onboarding-title" class="onboarding-title">Sign in with your Bevy organizer account</h2>
+          <p class="help-text">Connect securely via OAuth 2.1 + PKCE to access your chapters, Community Assistant MCP workflows, and rich event analytics. Tokens remain server-side and are never stored in the browser.</p>
+
+          <p id="gate-community-note" class="gate-meta-line">Target community: <strong>https://gdg.community.dev</strong></p>
+
+          <div id="gate-auth-error" class="banner banner-error" role="alert" aria-live="assertive" hidden></div>
+          <div id="gate-auth-status" class="banner banner-status" role="status" aria-live="polite" hidden></div>
+
+          <div class="onboarding-actions">
+            <button type="button" id="btn-gate-oauth-login" class="btn btn-primary">Sign in with Bevy OAuth</button>
+            <button type="button" id="btn-gate-auth-refresh" class="btn btn-secondary">Check Sign-In Status</button>
+            <button type="button" id="btn-gate-skip-public" class="btn btn-secondary">Continue in Public Mode</button>
+          </div>
+
+          <form id="form-gate-callback" class="stack-form subpanel gate-options" hidden>
+            <div class="field">
+              <label for="gate-callback-url">Remote browser? Paste the callback URL after Google/Bevy sign-in</label>
+              <p class="help-text">Bevy only redirects to <code>127.0.0.1</code> or <code>https://</code>. If the sign-in tab finishes on a &ldquo;can&rsquo;t connect to 127.0.0.1&rdquo; page, copy its full URL and paste it below.</p>
+              <input id="gate-callback-url" type="url" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="http://127.0.0.1:3847/api/auth/callback?code=...&amp;state=...">
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary btn-small">Complete Sign-In</button>
+            </div>
+          </form>
+
+          <details id="gate-auth-options" class="advanced-settings gate-options">
+            <summary>Advanced sign-in options (OAuth Client ID or Session Cookie)</summary>
+            <form id="form-gate-config" class="stack-form advanced-settings-body">
+              <div class="form-row">
+                <div class="field">
+                  <label for="gate-community-url">Community URL</label>
+                  <input id="gate-community-url" type="url" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="https://gdg.community.dev">
+                </div>
+                <div class="field">
+                  <label for="gate-oauth-client-id">OAuth Client ID (optional)</label>
+                  <input id="gate-oauth-client-id" type="text" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="Leave blank for Dynamic Client Registration">
+                </div>
+              </div>
+              <div class="field">
+                <label for="gate-organizer-session">Organizer Session Cookie <code>sessionid</code> (optional, server RAM only)</label>
+                <input id="gate-organizer-session" type="password" autocomplete="off" spellcheck="false" placeholder="Optional Bevy sessionid cookie (never saved to disk or browser storage)">
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-secondary btn-small">Save Connection Options</button>
+              </div>
+            </form>
+          </details>
+        </div>
+
+        <div id="gate-step-chapter" class="onboarding-step-panel" hidden>
+          <span class="hero-eyebrow">Organizer Chapter</span>
+          <h2 class="onboarding-title">Which chapter are you an organizer of?</h2>
+          <p class="help-text">Choose your chapter to pre-fill Public Explorer, Event Reports, and Community Assistant MCP workflows across this session.</p>
+
+          <div id="gate-chapter-error" class="banner banner-error" role="alert" aria-live="assertive" hidden></div>
+
+          <form id="form-gate-chapter" class="stack-form">
+            <div class="form-row">
+              <div class="field">
+                <label for="gate-chapter-input">Search or enter chapter slug / ID</label>
+                <input id="gate-chapter-input" type="search" enterkeyhint="search" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="e.g. gdg-montreal or 954">
+              </div>
+            </div>
+            <div class="onboarding-actions">
+              <button type="submit" class="btn btn-primary">Continue to Dashboard</button>
+              <button type="button" id="btn-gate-chapter-search" class="btn btn-secondary">Search Chapters</button>
+              <button type="button" id="btn-gate-logout" class="btn btn-secondary">Sign Out</button>
+            </div>
+          </form>
+
+          <div id="gate-chapter-results" class="output-area finder-results"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="hero-banner" class="hero-banner" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <span class="hero-eyebrow">GDG &amp; Bevy Organizer Suite</span>
+        <h2 id="hero-title" class="hero-title">Manage chapters, automate organizer workflows &amp; forecast event impact</h2>
+        <p class="hero-subtitle">Unify public chapter discovery, Community Assistant MCP workflows, and full-funnel ticket &amp; attendance analytics in one workspace.</p>
+        <div class="hero-actions">
+          <button type="button" id="hero-btn-reports" class="btn btn-primary">Open Event Reports</button>
+          <button type="button" id="hero-btn-connect" class="btn btn-secondary">Configure Connection</button>
+          <button type="button" id="btn-hero-toggle" class="btn btn-secondary btn-small hero-toggle-btn" aria-expanded="true">Compact Banner</button>
+        </div>
+      </div>
+      <div class="hero-visual" aria-hidden="true">
+        <svg class="hero-graphic" viewBox="0 0 220 130" width="220" height="130">
+          <rect x="8" y="14" width="204" height="102" rx="16" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.16"/>
+          <path d="M26 88 L64 62 L102 70 L146 38 L190 26" fill="none" stroke="#4285F4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M146 38 L190 50" fill="none" stroke="#34A853" stroke-width="2.5" stroke-dasharray="4 4" stroke-linecap="round"/>
+          <circle cx="26" cy="88" r="4.5" fill="#4285F4"/>
+          <circle cx="64" cy="62" r="4.5" fill="#EA4335"/>
+          <circle cx="102" cy="70" r="4.5" fill="#FBBC04"/>
+          <circle cx="146" cy="38" r="5" fill="#34A853"/>
+          <circle cx="190" cy="26" r="5" fill="#4285F4"/>
+          <rect x="28" y="98" width="28" height="6" rx="3" fill="#4285F4" opacity="0.45"/>
+          <rect x="64" y="98" width="44" height="6" rx="3" fill="#34A853" opacity="0.45"/>
+          <rect x="116" y="98" width="32" height="6" rx="3" fill="#FBBC04" opacity="0.55"/>
+          <rect x="156" y="98" width="36" height="6" rx="3" fill="#EA4335" opacity="0.45"/>
+        </svg>
+      </div>
+    </section>
+
+    <div class="banner-region">
+      <div id="status-banner" class="banner banner-status" role="status" aria-live="polite" hidden></div>
+      <div id="error-banner" class="banner banner-error" role="alert" aria-live="assertive" hidden></div>
+    </div>
 
     <nav class="tabs-bar" aria-label="Workspace Sections">
       <div role="tablist" aria-label="Organizer Dashboard Views" class="tablist">
@@ -50,7 +183,11 @@
           tabindex="0"
           class="tab-button"
         >
-          Public Explorer
+          <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/>
+            <path d="M20 20L16.2 16.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span>Public Explorer</span>
         </button>
         <button
           type="button"
@@ -61,7 +198,10 @@
           tabindex="-1"
           class="tab-button"
         >
-          Organizer Assistant (MCP)
+          <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M12 3L14.5 9.5L21 12L14.5 14.5L12 21L9.5 14.5L3 12L9.5 9.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+          </svg>
+          <span>Organizer Assistant (MCP)</span>
         </button>
         <button
           type="button"
@@ -72,7 +212,10 @@
           tabindex="-1"
           class="tab-button"
         >
-          Event Reports
+          <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M4 19V9M10 19V5M16 19V12M22 19H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span>Event Reports</span>
         </button>
         <button
           type="button"
@@ -83,7 +226,11 @@
           tabindex="-1"
           class="tab-button"
         >
-          Connection &amp; Auth
+          <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <rect x="4" y="11" width="16" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span>Connection &amp; Auth</span>
         </button>
       </div>
     </nav>
@@ -97,6 +244,7 @@
     >
       <div class="grid-two">
         <section class="card">
+          <span class="card-eyebrow">Public API</span>
           <h2>Chapters Directory</h2>
           <p class="help-text">Unauthenticated read-only GET lookup via <code>/api/chapter/</code>.</p>
           <form id="form-public-chapters" class="inline-form">
@@ -110,6 +258,7 @@
         </section>
 
         <section class="card">
+          <span class="card-eyebrow">Public API</span>
           <h2>Public Events</h2>
           <p class="help-text">Read-only GET lookup via <code>/api/event/</code> or chapter events.</p>
           <form id="form-public-events" class="stack-form">
@@ -142,6 +291,7 @@
       </div>
 
       <section class="card">
+        <span class="card-eyebrow">Public API</span>
         <h2>Event Snapshot &amp; Co-hosted Chapters</h2>
         <p class="help-text">Inspect normalized event details, speakers, agenda, and co-hosted partner chapters without credentials.</p>
         <form id="form-public-event-detail" class="inline-form">
@@ -164,9 +314,15 @@
       class="tab-panel"
       hidden
     >
+      <div id="mcp-auth-callout" class="warnings-box callout-row" hidden>
+        <p class="callout-text"><strong>OAuth sign-in required:</strong> Community Assistant MCP workflows require an authenticated Bevy organizer session before submitting.</p>
+        <button type="button" id="btn-mcp-goto-auth" class="btn btn-secondary btn-small">Go to Connection &amp; Auth</button>
+      </div>
+
       <section class="card">
         <div class="card-header-row">
           <div>
+            <span class="card-eyebrow">Community Assistant MCP</span>
             <h2>MCP Server Tools</h2>
             <p class="help-text">Permission-scoped organizer tools discovered from the Community Assistant MCP server.</p>
           </div>
@@ -175,14 +331,23 @@
         <div id="mcp-tools-output" class="output-area"></div>
       </section>
 
+      <section id="mcp-result-card" class="card">
+        <span class="card-eyebrow">MCP Output</span>
+        <h2>Workflow Result</h2>
+        <div id="mcp-workflow-output" class="output-area">
+          <p class="muted">Run any Community Assistant workflow below to inspect structured output and quick actions.</p>
+        </div>
+      </section>
+
       <div class="grid-two">
         <section class="card">
+          <span class="card-eyebrow">Workflow 1</span>
           <h2>1. Draft Chapter Event</h2>
           <form id="form-mcp-draft" class="stack-form">
             <div class="form-row">
               <div class="field">
                 <label for="draft-chapter-id">Chapter ID</label>
-                <input id="draft-chapter-id" name="chapterId" type="text" required placeholder="e.g. 42">
+                <input id="draft-chapter-id" name="chapterId" type="text" required placeholder="e.g. 954">
               </div>
               <div class="field">
                 <label for="draft-title">Event Title</label>
@@ -197,6 +362,15 @@
               <div class="field">
                 <label for="draft-end">End Date (optional)</label>
                 <input id="draft-end" name="endDate" type="text" placeholder="2026-11-10T20:00:00Z">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="field">
+                <label for="draft-start-picker">Local Start Picker (syncs ISO 8601)</label>
+                <input id="draft-start-picker" type="datetime-local">
+              </div>
+              <div class="field field-end-align">
+                <button type="button" id="btn-draft-fill-next-week" class="btn btn-secondary btn-small">Fill Next Week (+7d)</button>
               </div>
             </div>
             <div class="form-row">
@@ -218,12 +392,13 @@
         </section>
 
         <section class="card">
+          <span class="card-eyebrow">Workflow 2</span>
           <h2>2. Look Up Chapter Events</h2>
           <form id="form-mcp-lookup" class="stack-form">
             <div class="form-row">
               <div class="field">
                 <label for="lookup-chapter-id">Chapter ID</label>
-                <input id="lookup-chapter-id" name="chapterId" type="text" required placeholder="e.g. 42">
+                <input id="lookup-chapter-id" name="chapterId" type="text" required placeholder="e.g. 954">
               </div>
               <div class="field">
                 <label for="lookup-status">Status (optional)</label>
@@ -245,7 +420,9 @@
         </section>
 
         <section class="card">
+          <span class="card-eyebrow">Workflow 3</span>
           <h2>3. Attendee Check-In &amp; Attendance</h2>
+          <p class="help-text">Check-In requires Event ID plus either Attendee ID or Registration ID. Attendance Summary requires Event ID only.</p>
           <form id="form-mcp-checkin" class="stack-form">
             <div class="form-row">
               <div class="field">
@@ -275,12 +452,13 @@
         </section>
 
         <section class="card">
+          <span class="card-eyebrow">Workflow 4</span>
           <h2>4. Moderation Queue</h2>
           <form id="form-mcp-moderation" class="stack-form">
             <div class="form-row">
               <div class="field">
                 <label for="mod-chapter-id">Chapter ID (optional)</label>
-                <input id="mod-chapter-id" name="chapterId" type="text" placeholder="e.g. 42">
+                <input id="mod-chapter-id" name="chapterId" type="text" placeholder="e.g. 954">
               </div>
               <div class="field">
                 <label for="mod-status">Status (optional)</label>
@@ -311,12 +489,13 @@
         </section>
 
         <section class="card">
+          <span class="card-eyebrow">Workflow 5</span>
           <h2>5. Chapter Info</h2>
           <form id="form-mcp-chapter-info" class="stack-form">
             <div class="form-row">
               <div class="field">
                 <label for="chinfo-id">Chapter ID</label>
-                <input id="chinfo-id" name="chapterId" type="text" required placeholder="e.g. 42">
+                <input id="chinfo-id" name="chapterId" type="text" required placeholder="e.g. 954">
               </div>
               <div class="field">
                 <label for="chinfo-title">Title (to update)</label>
@@ -330,7 +509,7 @@
               </div>
               <div class="field">
                 <label for="chinfo-timezone">Timezone</label>
-                <input id="chinfo-timezone" name="timezone" type="text" placeholder="America/Los_Angeles">
+                <input id="chinfo-timezone" name="timezone" type="text" placeholder="America/Toronto">
               </div>
             </div>
             <div class="field">
@@ -342,6 +521,7 @@
         </section>
 
         <section class="card">
+          <span class="card-eyebrow">Workflows 6 &amp; 7</span>
           <h2>6. Search &amp; 7. Virtual Transcripts</h2>
           <form id="form-mcp-search" class="stack-form">
             <div class="form-row">
@@ -377,13 +557,6 @@
           </form>
         </section>
       </div>
-
-      <section class="card">
-        <h2>Workflow Result</h2>
-        <div id="mcp-workflow-output" class="output-area">
-          <p class="muted">Run any Community Assistant workflow above to inspect structured output.</p>
-        </div>
-      </section>
     </section>
 
     <!-- Panel 3: Event Reports -->
@@ -395,6 +568,7 @@
       hidden
     >
       <section class="card">
+        <span class="card-eyebrow">Analytics &amp; Exports</span>
         <h2>Generate Event or Chapter Report</h2>
         <p class="help-text">Combines public event/chapter/speaker/agenda/co-host data with optional MCP attendance, moderation, and transcript insights.</p>
         <form id="form-reports" class="stack-form">
@@ -420,7 +594,10 @@
               </select>
             </div>
           </div>
-          <p id="report-selected-event-info" class="help-text" hidden></p>
+          <div id="report-selected-event-bar" class="selected-event-bar" hidden>
+            <p id="report-selected-event-info" class="help-text" hidden></p>
+            <button type="button" id="btn-report-clear-selection" class="btn btn-secondary btn-small" hidden>Clear Selection</button>
+          </div>
           <div id="report-event-finder" class="subpanel">
             <h3>Find &amp; Select Event</h3>
             <p class="help-text">Search events and click Select before generating a Single Event Report.</p>
@@ -432,6 +609,15 @@
               <div class="field">
                 <label for="report-event-search-chapter">Chapter ID or Slug (optional)</label>
                 <input id="report-event-search-chapter" type="text" placeholder="Auto-filled from active chapter">
+              </div>
+              <div class="field">
+                <label for="report-event-search-status">Status (optional)</label>
+                <select id="report-event-search-status">
+                  <option value="">All statuses</option>
+                  <option value="Published">Published</option>
+                  <option value="Draft">Draft</option>
+                  <option value="Completed">Completed</option>
+                </select>
               </div>
             </div>
             <div class="form-actions">
@@ -453,6 +639,7 @@
       </section>
 
       <section class="card">
+        <span class="card-eyebrow">Report View</span>
         <h2>Report Output</h2>
         <div id="report-output" class="output-area">
           <p class="muted">Generate a report to view metrics, highlights, warnings, and export text.</p>
@@ -469,6 +656,7 @@
       hidden
     >
       <section class="card">
+        <span class="card-eyebrow">Runtime Settings</span>
         <h2>Ad-hoc Runtime Configuration</h2>
         <p class="help-text">Set or switch the target Bevy community URL, MCP endpoint, and OAuth client settings without restarting the server. Changes apply immediately in memory for this server session.</p>
         <form id="form-adhoc-config" class="stack-form">
@@ -500,6 +688,7 @@
             <div class="field">
               <label for="cfg-organizer-session">Organizer Session Cookie <code>sessionid</code> (optional, server RAM only)</label>
               <input id="cfg-organizer-session" name="organizerSessionId" type="password" autocomplete="off" spellcheck="false" placeholder="Optional Bevy sessionid cookie (never saved to browser storage or disk)">
+              <p id="cfg-session-hint" class="help-text">Optional Bevy <code>sessionid</code> cookie stored in server RAM only (never saved to browser storage or disk).</p>
             </div>
           </div>
           <details class="advanced-settings">
@@ -541,6 +730,7 @@
 
       <div class="grid-two">
         <section class="card">
+          <span class="card-eyebrow">Authentication</span>
           <h2>Community Assistant OAuth 2.1</h2>
           <p class="help-text">Sign in with your Bevy organizer account. Tokens remain server-side and are never stored in browser storage.</p>
           <div id="auth-status-summary" class="output-area"></div>
@@ -552,6 +742,7 @@
         </section>
 
         <section class="card">
+          <span class="card-eyebrow">Sanitized View</span>
           <h2>Active Sanitized Configuration</h2>
           <p class="help-text">Sensitive credentials and tokens are excluded from configuration responses.</p>
           <div id="config-summary" class="output-area"></div>
@@ -566,6 +757,29 @@
       <button type="button" id="btn-dialog-close" class="btn btn-secondary" autofocus aria-label="Close details dialog">Close</button>
     </div>
     <div id="detail-dialog-body" class="dialog-body"></div>
+  </dialog>
+
+  <dialog id="chapter-picker-dialog" closedby="any" aria-labelledby="chapter-picker-title">
+    <div class="dialog-header">
+      <h2 id="chapter-picker-title">Switch Active Session Chapter</h2>
+      <button type="button" id="btn-chapter-picker-close" class="btn btn-secondary" autofocus aria-label="Close chapter picker dialog">Close</button>
+    </div>
+    <div class="dialog-body">
+      <p class="help-text">Set a chapter slug or numeric ID for this browser session (automatically synced across Public Explorer, Event Reports, and MCP forms).</p>
+      <form id="form-chapter-picker" class="stack-form">
+        <div class="field">
+          <label for="chapter-picker-input">Chapter Slug or ID</label>
+          <input id="chapter-picker-input" type="search" enterkeyhint="search" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="e.g. gdg-montreal or 954">
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Set Active Chapter</button>
+          <button type="button" id="btn-chapter-picker-search" class="btn btn-secondary">Search Chapters</button>
+          <button type="button" id="btn-chapter-picker-clear" class="btn btn-secondary">Clear Chapter</button>
+          <button type="button" id="btn-chapter-picker-config" class="btn btn-secondary">Connection Settings</button>
+        </div>
+      </form>
+      <div id="chapter-picker-results" class="output-area finder-results"></div>
+    </div>
   </dialog>
 
   <script type="module" src="/app.js"></script>

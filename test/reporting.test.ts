@@ -914,6 +914,9 @@ describe('Detailed Event Reporting Engine (M4)', () => {
 
     const richHtml = formatEventReport(fullReport, 'html');
     assert.ok(richHtml.includes('<svg viewBox="0 0 760 240"'));
+    assert.ok(richHtml.includes('class="svg-series-history"'));
+    assert.ok(richHtml.includes('class="svg-track"'));
+    assert.ok(richHtml.includes('@media (forced-colors: active)'));
     assert.ok(richHtml.includes('Strategy Playbook'));
     assert.ok(!richHtml.includes('<script>xss</script>'));
     assert.ok(richHtml.includes('Acme Cloud &lt;script&gt;xss&lt;/script&gt;'));

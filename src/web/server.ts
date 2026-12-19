@@ -560,9 +560,10 @@ export function createWebServer(
     if (activeConfig.oauthRedirectUri && activeConfig.oauthRedirectUri.trim() !== '') {
       return activeConfig.oauthRedirectUri.trim();
     }
-    const host = formatHostForUrl(activeConfig.serverHost);
     const port = getPort();
-    return `http://${host}:${port}/api/auth/callback`;
+    // RFC 8252 / Bevy OAuth DCR rejects non-loopback http:// redirect URIs (e.g. LAN IPs).
+    // Always default to 127.0.0.1 unless the user configured an explicit oauthRedirectUri (e.g. https://).
+    return `http://127.0.0.1:${port}/api/auth/callback`;
   };
 
   const buildHealthPayload = async (): Promise<{
@@ -912,6 +913,94 @@ export function createWebServer(
             { 'Set-Cookie': clearCookieHeader },
           );
         }
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/auth/complete') {
+        const csrf = validatePostCsrf(req);
+        if (!csrf.ok) {
+          sendJsonResponse(res, csrf.status, {
+            error: { code: csrf.code, message: csrf.message },
+          });
+          return;
+        }
+        cleanupExpiredLogins();
+        const body = await readJsonBody(req);
+        const rawCallback = typeof body.callbackUrl === 'string' ? body.callbackUrl.trim() : '';
+        if (!rawCallback) {
+          sendJsonResponse(res, 400, {
+            error: { code: 'CONFIG_INVALID', message: 'Paste the full OAuth callback URL to complete sign-in.' },
+          });
+          return;
+        }
+        let parsedCb: URL;
+        try {
+          parsedCb = new URL(rawCallback);
+        } catch {
+          sendJsonResponse(res, 400, {
+            error: { code: 'CONFIG_INVALID', message: 'Invalid callback URL. Paste the entire URL from the browser address bar.' },
+          });
+          return;
+        }
+        const state = parsedCb.searchParams.get('state') ?? '';
+        const code = parsedCb.searchParams.get('code') ?? undefined;
+        const errorParam = parsedCb.searchParams.get('error') ?? undefined;
+        const errorDescription = parsedCb.searchParams.get('error_description') ?? undefined;
+
+        const cookies = parseCookies(req.headers.cookie);
+        const cookieBinding = cookies.get(OAUTH_BIND_COOKIE) ?? '';
+        const clearCookieHeader = `${OAUTH_BIND_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`;
+
+        if (!state) {
+          sendJsonResponse(
+            res,
+            400,
+            { error: { code: 'AUTH_STATE_MISMATCH', message: 'Callback URL is missing the OAuth state parameter.' } },
+            { 'Set-Cookie': clearCookieHeader },
+          );
+          return;
+        }
+
+        const entry = pendingLogins.get(state);
+        pendingLogins.delete(state);
+
+        if (!entry || Date.now() > entry.expiresAt) {
+          sendJsonResponse(
+            res,
+            403,
+            { error: { code: 'AUTH_STATE_MISMATCH', message: 'OAuth state is invalid, expired, or already consumed. Start sign-in again.' } },
+            { 'Set-Cookie': clearCookieHeader },
+          );
+          return;
+        }
+
+        if (!cookieBinding || !constantTimeEquals(cookieBinding, entry.bindingToken)) {
+          sendJsonResponse(
+            res,
+            403,
+            { error: { code: 'AUTH_STATE_MISMATCH', message: 'Browser login session binding cookie is missing or invalid. Start sign-in from this browser tab.' } },
+            { 'Set-Cookie': clearCookieHeader },
+          );
+          return;
+        }
+
+        const tokenRecord = await oauthClient.completeWebAuth(entry.pendingAuth, {
+          code,
+          state,
+          error: errorParam,
+          errorDescription,
+        });
+        sendJsonResponse(
+          res,
+          200,
+          {
+            ok: true,
+            authenticated: true,
+            mcpEndpoint: tokenRecord.mcpEndpoint,
+            health: await buildHealthPayload(),
+          },
+          { 'Set-Cookie': clearCookieHeader },
+        );
         return;
       }
 
