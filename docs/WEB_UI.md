@@ -4,7 +4,23 @@
 
 ---
 
-## 1. Visual Design System & Accessibility Foundations
+## 1. Startup Flow: 2-Step OAuth & Chapter Onboarding Gate
+
+When opened in a browser, the dashboard starts with a guided two-step onboarding gate (`#onboarding-gate`) before showing the full workspace:
+
+1. **Step 1 — OAuth Sign-In (`#gate-step-auth`)**:
+   - Shown automatically while `health.authenticated === false` (unless the user explicitly clicks **Continue in Public Mode**, persisted for the tab in `sessionStorage` as `bevy_manager_gate_skip_public`).
+   - Automatically configures `https://gdg.community.dev` via `POST /api/config` if the server starts unconfigured.
+   - **Sign in with Bevy OAuth** (`#btn-gate-oauth-login`) starts the OAuth 2.1 + PKCE flow in a new tab (using the RFC 8252 `http://127.0.0.1:<port>/api/auth/callback` redirect URI even when the dashboard is served on a LAN IP) and refreshes automatically when returning to the dashboard. When accessed from a non-loopback LAN host, a remote callback paste box (`#form-gate-callback` → `POST /api/auth/complete`) lets you finish sign-in securely if your remote browser redirects to `127.0.0.1`.
+   - If OAuth returns an error (such as Dynamic Client Registration HTTP 400), the error renders inline and opens the collapsible **Advanced sign-in options** drawer so the user can enter a custom Community URL, OAuth Client ID, or RAM-only `sessionid` cookie.
+2. **Step 2 — Select Your Chapter (`#gate-step-chapter`)**:
+   - Shown automatically once OAuth completes (`health.authenticated === true`) if no session chapter is selected yet.
+   - Queries `/api/public/chapters` immediately and lets the organizer search or enter their chapter slug/ID (e.g., `gdg-montreal` or `954`).
+   - Selecting a chapter sets `sessionChapter`, resolves both slug and numeric ID, dismisses the gate, and pre-fills Public Explorer, Event Reports, and Community Assistant MCP forms.
+
+Signing out (`#btn-gate-logout` or `#btn-auth-logout`) clears tokens and `bevy_manager_gate_skip_public`, returning the user to Step 1.
+
+## 2. Visual Design System & Accessibility Foundations
 
 The Web Organizer Dashboard uses a design system inspired by `https://developers.google.com/program` and `https://gdg.community.dev/`, implemented with pure CSS variables and zero third-party frameworks or CDNs:
 

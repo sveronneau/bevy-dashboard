@@ -47,6 +47,97 @@
   </header>
 
   <main id="main-content" class="container">
+    <section id="onboarding-gate" class="onboarding-gate" aria-labelledby="onboarding-title" hidden>
+      <div class="onboarding-card card">
+        <div class="onboarding-steps" aria-label="Setup Steps">
+          <div id="gate-step-ind-1" class="step-pill is-active">
+            <span class="step-num" aria-hidden="true">1</span>
+            <span>OAuth Sign-In</span>
+          </div>
+          <div class="step-connector" aria-hidden="true"></div>
+          <div id="gate-step-ind-2" class="step-pill">
+            <span class="step-num" aria-hidden="true">2</span>
+            <span>Select Your Chapter</span>
+          </div>
+        </div>
+
+        <div id="gate-step-auth" class="onboarding-step-panel">
+          <span class="hero-eyebrow">Organizer Sign-In</span>
+          <h2 id="onboarding-title" class="onboarding-title">Sign in with your Bevy organizer account</h2>
+          <p class="help-text">Connect securely via OAuth 2.1 + PKCE to access your chapters, Community Assistant MCP workflows, and rich event analytics. Tokens remain server-side and are never stored in the browser.</p>
+
+          <p id="gate-community-note" class="gate-meta-line">Target community: <strong>https://gdg.community.dev</strong></p>
+
+          <div id="gate-auth-error" class="banner banner-error" role="alert" aria-live="assertive" hidden></div>
+          <div id="gate-auth-status" class="banner banner-status" role="status" aria-live="polite" hidden></div>
+
+          <div class="onboarding-actions">
+            <button type="button" id="btn-gate-oauth-login" class="btn btn-primary">Sign in with Bevy OAuth</button>
+            <button type="button" id="btn-gate-auth-refresh" class="btn btn-secondary">Check Sign-In Status</button>
+            <button type="button" id="btn-gate-skip-public" class="btn btn-secondary">Continue in Public Mode</button>
+          </div>
+
+          <form id="form-gate-callback" class="stack-form subpanel gate-options" hidden>
+            <div class="field">
+              <label for="gate-callback-url">Remote browser? Paste the callback URL after Google/Bevy sign-in</label>
+              <p class="help-text">Bevy only redirects to <code>127.0.0.1</code> or <code>https://</code>. If the sign-in tab finishes on a &ldquo;can&rsquo;t connect to 127.0.0.1&rdquo; page, copy its full URL and paste it below.</p>
+              <input id="gate-callback-url" type="url" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="http://127.0.0.1:3847/api/auth/callback?code=...&amp;state=...">
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary btn-small">Complete Sign-In</button>
+            </div>
+          </form>
+
+          <details id="gate-auth-options" class="advanced-settings gate-options">
+            <summary>Advanced sign-in options (OAuth Client ID or Session Cookie)</summary>
+            <form id="form-gate-config" class="stack-form advanced-settings-body">
+              <div class="form-row">
+                <div class="field">
+                  <label for="gate-community-url">Community URL</label>
+                  <input id="gate-community-url" type="url" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="https://gdg.community.dev">
+                </div>
+                <div class="field">
+                  <label for="gate-oauth-client-id">OAuth Client ID (optional)</label>
+                  <input id="gate-oauth-client-id" type="text" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="Leave blank for Dynamic Client Registration">
+                </div>
+              </div>
+              <div class="field">
+                <label for="gate-organizer-session">Organizer Session Cookie <code>sessionid</code> (optional, server RAM only)</label>
+                <input id="gate-organizer-session" type="password" autocomplete="off" spellcheck="false" placeholder="Optional Bevy sessionid cookie (never saved to disk or browser storage)">
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-secondary btn-small">Save Connection Options</button>
+              </div>
+            </form>
+          </details>
+        </div>
+
+        <div id="gate-step-chapter" class="onboarding-step-panel" hidden>
+          <span class="hero-eyebrow">Organizer Chapter</span>
+          <h2 class="onboarding-title">Which chapter are you an organizer of?</h2>
+          <p class="help-text">Choose your chapter to pre-fill Public Explorer, Event Reports, and Community Assistant MCP workflows across this session.</p>
+
+          <div id="gate-chapter-error" class="banner banner-error" role="alert" aria-live="assertive" hidden></div>
+
+          <form id="form-gate-chapter" class="stack-form">
+            <div class="form-row">
+              <div class="field">
+                <label for="gate-chapter-input">Search or enter chapter slug / ID</label>
+                <input id="gate-chapter-input" type="search" enterkeyhint="search" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="e.g. gdg-montreal or 954">
+              </div>
+            </div>
+            <div class="onboarding-actions">
+              <button type="submit" class="btn btn-primary">Continue to Dashboard</button>
+              <button type="button" id="btn-gate-chapter-search" class="btn btn-secondary">Search Chapters</button>
+              <button type="button" id="btn-gate-logout" class="btn btn-secondary">Sign Out</button>
+            </div>
+          </form>
+
+          <div id="gate-chapter-results" class="output-area finder-results"></div>
+        </div>
+      </div>
+    </section>
+
     <section id="hero-banner" class="hero-banner" aria-labelledby="hero-title">
       <div class="hero-copy">
         <span class="hero-eyebrow">GDG &amp; Bevy Organizer Suite</span>

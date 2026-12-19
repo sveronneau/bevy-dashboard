@@ -522,6 +522,11 @@ describe('M5 Web Server, Security & Organizer Dashboard', () => {
     assert.match(htmlText, /<dialog id="detail-dialog" closedby="any"/);
     assert.match(htmlText, /<dialog id="chapter-picker-dialog" closedby="any"/);
     assert.match(htmlText, /class="banner-region"/);
+    assert.match(htmlText, /id="onboarding-gate"/);
+    assert.match(htmlText, /id="gate-step-auth"/);
+    assert.match(htmlText, /id="gate-step-chapter"/);
+    assert.match(htmlText, /id="btn-gate-oauth-login"/);
+    assert.match(htmlText, /id="gate-chapter-input"/);
     assert.match(htmlText, /id="mcp-auth-callout"/);
     assert.match(htmlText, /id="report-event-search-status"/);
     assert.match(htmlText, /id="btn-report-clear-selection"/);
@@ -537,6 +542,7 @@ describe('M5 Web Server, Security & Organizer Dashboard', () => {
     assert.match(cssText, /dialog:modal[\s\S]*overscroll-behavior:\s*contain/);
     assert.match(cssText, /dialog::backdrop[\s\S]*overflow:\s*hidden[\s\S]*overscroll-behavior:\s*contain/);
     assert.match(cssText, /100dvh/);
+    assert.match(cssText, /\.banner\[hidden\]/);
     assert.match(cssText, /\.svg-series-history/);
     assert.match(cssText, /:user-invalid/);
     assert.ok(!/body:has\(dialog\[open\]\)/.test(cssText));
@@ -1201,5 +1207,88 @@ describe('M5 Web Server, Security & Organizer Dashboard', () => {
     };
     assert.equal(clearJson.config.hasOrganizerSession, false);
     assert.equal(clearJson.health.hasOrganizerSession, false);
+  });
+
+  it('defaults oauthRedirectUri to 127.0.0.1 for LAN hosts and supports POST /api/auth/complete with Login-CSRF checks', async () => {
+    const mcpSrv = await startMcpServer();
+    const tokenStore = new MemoryTokenStore();
+    const config = await loadConfig({
+      cwd: await makeTempDir(),
+      env: {
+        BEVY_COMMUNITY_URL: mcpSrv.communityUrl,
+        BEVY_OAUTH_CLIENT_ID: 'lan-client',
+      },
+    });
+    config.serverPort = 0;
+
+    // 1. Verify getEffectiveRedirectUri() falls back to 127.0.0.1 even when serverHost is a LAN IP
+    const lanHandle = createWebServer(
+      { ...config, serverHost: '192.168.87.162', serverPort: 3847 },
+      { tokenStore: new MemoryTokenStore() },
+    );
+    assert.equal(
+      lanHandle.getEffectiveRedirectUri(),
+      'http://127.0.0.1:3847/api/auth/callback',
+    );
+
+    // 2. Verify POST /api/auth/complete enforces binding cookie, single-use state, and completes OAuth
+    const { baseUrl } = await startWebServer(config, { tokenStore });
+
+    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(loginRes.status, 200);
+    const cookiePair = (loginRes.headers.get('set-cookie') ?? '').split(';')[0]!;
+    const loginJson = (await loginRes.json()) as { authorizationUrl: string };
+    const authzRes = await fetch(loginJson.authorizationUrl, { redirect: 'manual' });
+    const callbackUrl = authzRes.headers.get('location')!;
+
+    // Reject missing binding cookie (and consume state)
+    const missingCookieRes = await fetch(`${baseUrl}/api/auth/complete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ callbackUrl }),
+    });
+    assert.equal(missingCookieRes.status, 403);
+
+    // Fresh login + valid binding cookie -> 200 and authenticated: true
+    const login2Res = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    const cookie2 = (login2Res.headers.get('set-cookie') ?? '').split(';')[0]!;
+    const login2Json = (await login2Res.json()) as { authorizationUrl: string };
+    const authz2 = await fetch(login2Json.authorizationUrl, { redirect: 'manual' });
+    const callback2Url = authz2.headers.get('location')!;
+
+    const completeRes = await fetch(`${baseUrl}/api/auth/complete`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookie2,
+      },
+      body: JSON.stringify({ callbackUrl: callback2Url }),
+    });
+    assert.equal(completeRes.status, 200);
+    const completeJson = (await completeRes.json()) as {
+      ok: boolean;
+      authenticated: boolean;
+      health: { authenticated: boolean };
+    };
+    assert.equal(completeJson.ok, true);
+    assert.equal(completeJson.authenticated, true);
+    assert.equal(completeJson.health.authenticated, true);
+
+    // Replay consumed state -> 403
+    const replayRes = await fetch(`${baseUrl}/api/auth/complete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie2 },
+      body: JSON.stringify({ callbackUrl: callback2Url }),
+    });
+    assert.equal(replayRes.status, 403);
+    assert.ok(cookiePair.startsWith('bevy_oauth_bind='));
   });
 });

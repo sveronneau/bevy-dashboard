@@ -19,13 +19,47 @@ const btnChapterPickerConfig = document.getElementById('btn-chapter-picker-confi
 const chapterPickerResults = document.getElementById('chapter-picker-results');
 
 const heroBanner = document.getElementById('hero-banner');
+const bannerRegion = document.querySelector('.banner-region');
+const tabsBar = document.querySelector('.tabs-bar');
 const btnHeroToggle = document.getElementById('btn-hero-toggle');
 const mcpAuthCallout = document.getElementById('mcp-auth-callout');
 const btnMcpGotoAuth = document.getElementById('btn-mcp-goto-auth');
 const mcpResultCard = document.getElementById('mcp-result-card');
 const cfgSessionHint = document.getElementById('cfg-session-hint');
 
+const onboardingGate = document.getElementById('onboarding-gate');
+const gateStepInd1 = document.getElementById('gate-step-ind-1');
+const gateStepInd2 = document.getElementById('gate-step-ind-2');
+const gateStepAuth = document.getElementById('gate-step-auth');
+const gateStepChapter = document.getElementById('gate-step-chapter');
+const gateCommunityNote = document.getElementById('gate-community-note');
+const gateAuthError = document.getElementById('gate-auth-error');
+const gateAuthStatus = document.getElementById('gate-auth-status');
+const gateAuthOptions = document.getElementById('gate-auth-options');
+const btnGateOauthLogin = document.getElementById('btn-gate-oauth-login');
+const btnGateAuthRefresh = document.getElementById('btn-gate-auth-refresh');
+const btnGateSkipPublic = document.getElementById('btn-gate-skip-public');
+const formGateCallback = document.getElementById('form-gate-callback');
+const gateCallbackUrl = document.getElementById('gate-callback-url');
+const formGateConfig = document.getElementById('form-gate-config');
+
+function isLoopbackPageHost() {
+  const h = (window.location.hostname || '').toLowerCase();
+  return h === '127.0.0.1' || h === 'localhost' || h === '[::1]' || h === '::1';
+}
+const gateCommunityUrl = document.getElementById('gate-community-url');
+const gateOauthClientId = document.getElementById('gate-oauth-client-id');
+const gateOrganizerSession = document.getElementById('gate-organizer-session');
+const gateChapterError = document.getElementById('gate-chapter-error');
+const formGateChapter = document.getElementById('form-gate-chapter');
+const gateChapterInput = document.getElementById('gate-chapter-input');
+const btnGateChapterSearch = document.getElementById('btn-gate-chapter-search');
+const btnGateLogout = document.getElementById('btn-gate-logout');
+const gateChapterResults = document.getElementById('gate-chapter-results');
+
+const DEFAULT_BEVY_COMMUNITY_URL = 'https://gdg.community.dev';
 const SESSION_HERO_COMPACT_KEY = 'bevy_manager_hero_compact';
+const SESSION_GATE_SKIP_KEY = 'bevy_manager_gate_skip_public';
 const prefersReducedMotion =
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -34,6 +68,167 @@ let inFlightChapterResolution = null;
 let coldStartInitialized = false;
 let pendingOAuthRefreshAt = 0;
 let reportInstanceSeq = 0;
+let gateChaptersLoadedFor = null;
+
+function readGateSkipPublic() {
+  try {
+    return window.sessionStorage.getItem(SESSION_GATE_SKIP_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function writeGateSkipPublic(skip) {
+  try {
+    if (skip) {
+      window.sessionStorage.setItem(SESSION_GATE_SKIP_KEY, 'true');
+    } else {
+      window.sessionStorage.removeItem(SESSION_GATE_SKIP_KEY);
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+function setGateBanner(el, message) {
+  if (!el) return;
+  if (!message) {
+    el.hidden = true;
+    el.replaceChildren();
+    return;
+  }
+  el.replaceChildren(createEl('span', { className: 'banner-text', text: message }));
+  el.hidden = false;
+}
+
+function setWorkspaceVisible(visible) {
+  if (heroBanner) heroBanner.hidden = !visible;
+  if (bannerRegion) bannerRegion.hidden = !visible;
+  if (tabsBar) tabsBar.hidden = !visible;
+  if (!visible) {
+    for (const panel of tabPanels) {
+      panel.hidden = true;
+    }
+  } else {
+    const activeTab = tabButtons.find((t) => t.getAttribute('aria-selected') === 'true') || tabButtons[0];
+    if (activeTab) {
+      const targetPanelId = activeTab.getAttribute('aria-controls');
+      for (const panel of tabPanels) {
+        panel.hidden = panel.id !== targetPanelId;
+      }
+      syncHeroCompactState(activeTab.id);
+    }
+  }
+}
+
+async function runGateChapterSearch({ query = '', triggerEl = null, silent = false } = {}) {
+  await withBusyAction(triggerEl, async () => {
+    if (!silent) {
+      setGateBanner(gateChapterError, '');
+    }
+    try {
+      const qs = new URLSearchParams();
+      if (query.trim()) {
+        qs.set('search', query.trim());
+      }
+      const data = await fetchJsonApi(`/api/public/chapters${qs.toString() ? `?${qs.toString()}` : ''}`);
+      const results = Array.isArray(data.results) ? data.results : [];
+      if (results.length === 0) {
+        gateChapterResults.replaceChildren(
+          createEl('p', { className: 'muted', text: 'No matching chapters found. You can still enter your chapter slug or ID above.' }),
+        );
+        return;
+      }
+      gateChapterResults.replaceChildren(
+        createTable(
+          ['ID', 'Chapter', 'Location', 'Action'],
+          results.map((ch) => {
+            const selectBtn = createEl('button', {
+              className: 'btn btn-primary btn-small',
+              text: 'Select',
+              attrs: { type: 'button' },
+            });
+            selectBtn.addEventListener('click', () => {
+              writeGateSkipPublic(false);
+              setSessionChapter(
+                {
+                  id: String(ch.id),
+                  slug: ch.slug || '',
+                  title: ch.title || '',
+                  input: ch.slug || String(ch.id),
+                },
+                { force: true },
+              );
+              syncOnboardingGate();
+              showStatus(`Welcome! Active chapter set to "${ch.title || ch.id}" (${ch.id}).`);
+            });
+            return [
+              ch.id,
+              ch.title || ch.slug || ch.id,
+              [ch.city, ch.state, ch.country].filter(Boolean).join(', '),
+              selectBtn,
+            ];
+          }),
+          'Available chapters table',
+        ),
+      );
+    } catch (err) {
+      setGateBanner(gateChapterError, err.message);
+    }
+  });
+}
+
+function syncOnboardingGate() {
+  if (!onboardingGate || !latestHealth) return;
+  const isAuthenticated = Boolean(latestHealth.authenticated);
+  const hasChapter = Boolean(sessionChapter && getPublicChapterValue(sessionChapter));
+  const skippedToPublic = readGateSkipPublic();
+
+  if (gateCommunityNote) {
+    const activeUrl = latestHealth.communityUrl || DEFAULT_BEVY_COMMUNITY_URL;
+    gateCommunityNote.replaceChildren(
+      document.createTextNode('Target community: '),
+      createEl('strong', { text: activeUrl }),
+    );
+  }
+  if (gateCommunityUrl && !gateCommunityUrl.value) {
+    gateCommunityUrl.value = latestHealth.communityUrl || DEFAULT_BEVY_COMMUNITY_URL;
+  }
+
+  // Step 1: Require OAuth Sign-In first unless user explicitly chose public read-only mode
+  if (!isAuthenticated && !skippedToPublic) {
+    onboardingGate.hidden = false;
+    gateStepAuth.hidden = false;
+    gateStepChapter.hidden = true;
+    gateStepInd1.className = 'step-pill is-active';
+    gateStepInd2.className = 'step-pill';
+    setWorkspaceVisible(false);
+    return;
+  }
+
+  // Step 2: After OAuth Sign-In completes, ask which chapter the user organizes
+  if (isAuthenticated && !hasChapter) {
+    onboardingGate.hidden = false;
+    gateStepAuth.hidden = true;
+    gateStepChapter.hidden = false;
+    gateStepInd1.className = 'step-pill is-done';
+    gateStepInd2.className = 'step-pill is-active';
+    setWorkspaceVisible(false);
+    const loadKey = latestHealth.communityUrl || '';
+    if (latestHealth.configured && gateChaptersLoadedFor !== loadKey) {
+      gateChaptersLoadedFor = loadKey;
+      void runGateChapterSearch({ query: gateChapterInput.value.trim(), silent: true });
+    }
+    if (gateChapterInput && document.activeElement !== gateChapterInput) {
+      gateChapterInput.focus();
+    }
+    return;
+  }
+
+  // Authenticated + chapter selected, OR explicitly skipped to public mode
+  onboardingGate.hidden = true;
+  setWorkspaceVisible(true);
+}
 
 function isSafeHttpUrl(rawUrl) {
   if (typeof rawUrl !== 'string' || rawUrl.trim() === '') {
@@ -672,6 +867,15 @@ function renderHealthAndConfig(health, cfg) {
   }
   if (health.authenticated) {
     pendingOAuthRefreshAt = 0;
+    writeGateSkipPublic(false);
+    setGateBanner(gateAuthError, '');
+    setGateBanner(gateAuthStatus, '');
+    if (formGateCallback) {
+      formGateCallback.hidden = true;
+    }
+    if (gateCallbackUrl) {
+      gateCallbackUrl.value = '';
+    }
   }
 
   authStatusSummary.replaceChildren(
@@ -699,11 +903,15 @@ function renderHealthAndConfig(health, cfg) {
   );
 
   populateConfigForm(cfg, health);
+  if (gateOauthClientId && document.activeElement !== gateOauthClientId) {
+    gateOauthClientId.value = cfg.oauthClientId || '';
+  }
 
   const nextCommunity = health.communityUrl || null;
   if (activeCommunityUrl && nextCommunity && activeCommunityUrl !== nextCommunity) {
     setSessionChapter(null, { force: true });
     setSessionEvent(null);
+    gateChaptersLoadedFor = null;
   }
   activeCommunityUrl = nextCommunity;
   writeSessionJson(SESSION_COMMUNITY_KEY, activeCommunityUrl);
@@ -716,10 +924,201 @@ function renderHealthAndConfig(health, cfg) {
     updateChapterBadge();
   }
 
+  syncOnboardingGate();
+
   if (!coldStartInitialized && health.configured) {
     coldStartInitialized = true;
     renderColdStartStarters();
   }
+}
+
+async function ensureCommunityConfiguredForGate() {
+  if (latestHealth && latestHealth.configured) {
+    return latestHealth;
+  }
+  const targetUrl = (gateCommunityUrl && gateCommunityUrl.value.trim()) || DEFAULT_BEVY_COMMUNITY_URL;
+  const payload = { communityUrl: targetUrl };
+  const clientId = gateOauthClientId ? gateOauthClientId.value.trim() : '';
+  if (clientId) {
+    payload.oauthClientId = clientId;
+  }
+  const result = await postJsonApi('/api/config', payload);
+  renderHealthAndConfig(result.health, result.config);
+  return result.health;
+}
+
+if (btnGateOauthLogin) {
+  btnGateOauthLogin.addEventListener('click', async () => {
+    await withBusyAction(btnGateOauthLogin, async () => {
+      setGateBanner(gateAuthError, '');
+      setGateBanner(gateAuthStatus, '');
+      try {
+        await ensureCommunityConfiguredForGate();
+        const data = await postJsonApi('/api/auth/login', {});
+        const safeAuthUrl = isSafeHttpUrl(data.authorizationUrl);
+        if (!safeAuthUrl) {
+          throw new Error('Server returned an unsafe or invalid OAuth authorizationUrl.');
+        }
+        pendingOAuthRefreshAt = Date.now();
+        const isRemote = !isLoopbackPageHost();
+        if (formGateCallback && isRemote) {
+          formGateCallback.hidden = false;
+        }
+        const popup = window.open(safeAuthUrl, '_blank', 'noopener,noreferrer');
+        if (popup) {
+          setGateBanner(
+            gateAuthStatus,
+            isRemote
+              ? 'Opened Bevy / Google OAuth sign-in in a new tab. After approving, paste the redirected 127.0.0.1 callback URL below (or return here if running on the host PC).'
+              : 'Opened Bevy / Google OAuth sign-in in a new tab. Once approved, return here to select your chapter.',
+          );
+        } else {
+          gateAuthStatus.replaceChildren(
+            createEl('span', { className: 'banner-text', text: 'Popup blocked. Continue sign-in here: ' }),
+          );
+          gateAuthStatus.lastChild.appendChild(createSafeLink(safeAuthUrl, 'Complete Bevy OAuth Sign-In'));
+          gateAuthStatus.hidden = false;
+        }
+      } catch (err) {
+        setGateBanner(gateAuthError, err.message);
+        if (gateAuthOptions) {
+          gateAuthOptions.open = true;
+        }
+      }
+    });
+  });
+}
+
+if (formGateCallback) {
+  formGateCallback.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submitBtn = event.submitter || formGateCallback.querySelector('button[type="submit"]');
+    await withBusyAction(submitBtn, async () => {
+      setGateBanner(gateAuthError, '');
+      setGateBanner(gateAuthStatus, '');
+      try {
+        const callbackUrl = gateCallbackUrl ? gateCallbackUrl.value.trim() : '';
+        if (!callbackUrl) {
+          throw new Error('Paste the full callback URL from the sign-in tab.');
+        }
+        await postJsonApi('/api/auth/complete', { callbackUrl });
+        pendingOAuthRefreshAt = 0;
+        if (gateCallbackUrl) gateCallbackUrl.value = '';
+        formGateCallback.hidden = true;
+        await refreshHealthAndConfig();
+        showStatus('Signed in via Bevy OAuth! Select your chapter to continue.');
+      } catch (err) {
+        setGateBanner(gateAuthError, err.message);
+      }
+    });
+  });
+}
+
+if (btnGateAuthRefresh) {
+  btnGateAuthRefresh.addEventListener('click', async () => {
+    await withBusyAction(btnGateAuthRefresh, async () => {
+      setGateBanner(gateAuthError, '');
+      setGateBanner(gateAuthStatus, '');
+      await refreshHealthAndConfig();
+      if (latestHealth && !latestHealth.authenticated) {
+        setGateBanner(gateAuthStatus, 'Still signed out. Complete OAuth approval in the sign-in tab, or adjust advanced options below.');
+      }
+    });
+  });
+}
+
+if (btnGateSkipPublic) {
+  btnGateSkipPublic.addEventListener('click', async () => {
+    await withBusyAction(btnGateSkipPublic, async () => {
+      setGateBanner(gateAuthError, '');
+      try {
+        await ensureCommunityConfiguredForGate();
+      } catch (err) {
+        setGateBanner(gateAuthError, err.message);
+        return;
+      }
+      writeGateSkipPublic(true);
+      syncOnboardingGate();
+      showStatus('Continuing in public read-only mode. Sign in via Connection & Auth anytime for MCP workflows.');
+    });
+  });
+}
+
+if (formGateConfig) {
+  formGateConfig.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submitBtn = event.submitter || formGateConfig.querySelector('button[type="submit"]');
+    await withBusyAction(submitBtn, async () => {
+      setGateBanner(gateAuthError, '');
+      setGateBanner(gateAuthStatus, '');
+      try {
+        const communityUrl = (gateCommunityUrl && gateCommunityUrl.value.trim()) || DEFAULT_BEVY_COMMUNITY_URL;
+        const oauthClientId = gateOauthClientId ? gateOauthClientId.value.trim() : '';
+        const organizerSessionId = gateOrganizerSession ? gateOrganizerSession.value.trim() : '';
+        const payload = {
+          communityUrl,
+          oauthClientId: oauthClientId || null,
+        };
+        if (organizerSessionId) {
+          payload.organizerSessionId = organizerSessionId;
+        }
+        const result = await postJsonApi('/api/config', payload);
+        if (gateOrganizerSession) {
+          gateOrganizerSession.value = '';
+        }
+        renderHealthAndConfig(result.health, result.config);
+        setGateBanner(gateAuthStatus, 'Saved connection options. Click Sign in with Bevy OAuth to continue.');
+      } catch (err) {
+        setGateBanner(gateAuthError, err.message);
+      }
+    });
+  });
+}
+
+if (formGateChapter) {
+  formGateChapter.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const val = gateChapterInput.value.trim();
+    if (!val) {
+      setGateBanner(gateChapterError, 'Please enter or select a chapter slug or ID.');
+      gateChapterInput.setAttribute('aria-invalid', 'true');
+      gateChapterInput.focus();
+      return;
+    }
+    const submitBtn = event.submitter || formGateChapter.querySelector('button[type="submit"]');
+    await withBusyAction(submitBtn, async () => {
+      setGateBanner(gateChapterError, '');
+      gateChapterInput.setAttribute('aria-invalid', 'false');
+      writeGateSkipPublic(false);
+      setSessionChapter({ input: val }, { force: true });
+      await resolveSessionChapterMetadata(val);
+      syncOnboardingGate();
+      const label = (sessionChapter && (sessionChapter.title || sessionChapter.slug || sessionChapter.id)) || val;
+      showStatus(`Welcome! Active chapter set to "${label}".`);
+    });
+  });
+}
+
+if (btnGateChapterSearch) {
+  btnGateChapterSearch.addEventListener('click', () => {
+    void runGateChapterSearch({ query: gateChapterInput.value.trim(), triggerEl: btnGateChapterSearch });
+  });
+}
+
+if (btnGateLogout) {
+  btnGateLogout.addEventListener('click', async () => {
+    await withBusyAction(btnGateLogout, async () => {
+      try {
+        await postJsonApi('/api/auth/logout', {});
+        pendingOAuthRefreshAt = 0;
+        writeGateSkipPublic(false);
+        gateChaptersLoadedFor = null;
+        await refreshHealthAndConfig();
+      } catch (err) {
+        setGateBanner(gateChapterError, err.message);
+      }
+    });
+  });
 }
 
 async function refreshHealthAndConfig() {
@@ -1053,6 +1452,8 @@ btnAuthLogout.addEventListener('click', async () => {
     try {
       await postJsonApi('/api/auth/logout', {});
       pendingOAuthRefreshAt = 0;
+      writeGateSkipPublic(false);
+      gateChaptersLoadedFor = null;
       await refreshHealthAndConfig();
       showStatus('Signed out and cleared cached OAuth tokens.');
     } catch (err) {
