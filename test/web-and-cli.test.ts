@@ -520,6 +520,13 @@ describe('M5 Web Server, Security & Organizer Dashboard', () => {
     assert.ok(reportsFormMatch);
     assert.ok(!/<form\b/i.test(reportsFormMatch[0].slice('<form id="form-reports"'.length)));
     assert.match(htmlText, /<dialog id="detail-dialog" closedby="any"/);
+    assert.match(htmlText, /<dialog id="chapter-picker-dialog" closedby="any"/);
+    assert.match(htmlText, /class="banner-region"/);
+    assert.match(htmlText, /id="mcp-auth-callout"/);
+    assert.match(htmlText, /id="report-event-search-status"/);
+    assert.match(htmlText, /id="btn-report-clear-selection"/);
+    assert.match(htmlText, /id="cfg-session-hint"/);
+    assert.match(htmlText, /id="btn-hero-toggle"/);
     assert.ok(!/role="dialog"|aria-modal/i.test(htmlText));
 
     const cssRes = await fetch(`${baseUrl}/styles.css`);
@@ -529,6 +536,8 @@ describe('M5 Web Server, Security & Organizer Dashboard', () => {
     assert.match(cssText, /color-scheme:\s*light dark/);
     assert.match(cssText, /dialog:modal[\s\S]*overscroll-behavior:\s*contain/);
     assert.match(cssText, /dialog::backdrop[\s\S]*overflow:\s*hidden[\s\S]*overscroll-behavior:\s*contain/);
+    assert.match(cssText, /100dvh/);
+    assert.match(cssText, /\.svg-series-history/);
     assert.match(cssText, /:user-invalid/);
     assert.ok(!/body:has\(dialog\[open\]\)/.test(cssText));
     assert.ok(!/html\s*\{\s*font-size:/.test(cssText));
@@ -541,6 +550,10 @@ describe('M5 Web Server, Security & Organizer Dashboard', () => {
     assert.match(jsText, /new DOMParser\(\)/);
     assert.match(jsText, /createNestedReportTabs/);
     assert.match(jsText, /Interactive What-If Simulator/);
+    assert.match(jsText, /withBusyAction/);
+    assert.match(jsText, /URL\.createObjectURL/);
+    assert.match(jsText, /SAFE_SVG_CLASSES/);
+    assert.match(jsText, /resolveSessionChapterMetadata/);
     assert.match(jsText, /closedBy/);
     assert.match(jsText, /event\.isComposing/);
     assert.match(jsText, /aria-invalid/);

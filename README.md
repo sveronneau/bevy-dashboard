@@ -1,167 +1,226 @@
 # Bevy Community Manager
 
-A production TypeScript and Node.js application for Bevy chapter organizers integrating the **Bevy Community Assistant MCP server**, **Bevy public read-only HTTP GET APIs**, and **detailed event & chapter reporting**, delivered with both a CLI (`bevy-manager`) and an accessible, CSP-hardened Web Organizer Dashboard.
+A zero-runtime-dependency TypeScript and Node.js application for Bevy and Google Developer Group (GDG) chapter organizers. It unifies the **Bevy Community Assistant MCP server**, **strictly read-only Bevy public HTTP `GET` APIs**, **optional Organizer Session API enrichment**, and **event/chapter reporting & forecasting**—delivered through both a full-featured CLI (`bevy-manager`) and a CSP-hardened Web Organizer Dashboard.
+
+## Documentation Index
+
+- **[Architecture & API Reference](docs/ARCHITECTURE.md)** — Module breakdown, OAuth 2.1 / MCP / Public API / Reporting data flows, complete HTTP API contract, error codes, CSRF/SSRF defenses, and CSP policies.
+- **[Web Organizer Dashboard Guide](docs/WEB_UI.md)** — Design system (`developers.google.com/program` & `gdg.community.dev`), session-sticky chapter/event state, 4-tab workflows, Find & Select Event, 4-subtab JSON analytics, What-If Simulator, `DOMParser` allowlist HTML rendering, and MWG/CSP lint rules.
+- **[UI/UX Review & Change Proposals](docs/UI_UX_REVIEW.md)** — Broad UX evaluation of the Web Organizer Dashboard and concrete P0/P1/P2 improvement proposals preserving strict CSP and Modern Web Guidance invariants.
+
+---
 
 ## Overview
 
-Bevy Community Manager unifies three core organizer capabilities in a single zero-runtime-dependency Node.js application:
+1. **Bevy Community Assistant MCP Integration (`src/mcp/`)**:
+   - Connects over Streamable HTTP (`POST`/`DELETE`, `MCP-Protocol-Version: 2025-03-26`, JSON-RPC 2.0 + `text/event-stream` SSE parsing, `Mcp-Session-Id` tracking, same-origin manual redirect handling up to 2 hops, automatic `401` token refresh & `404` session re-initialization).
+   - Authenticates via **OAuth 2.1 + PKCE (`S256`)** with `/agent-setup/prompt.md` discovery, **RFC 9728** Protected Resource Metadata, **RFC 8414 / OIDC** Authorization Server Metadata, **RFC 8707** `resource` binding, **RFC 7591** Dynamic Client Registration (when `oauthClientId` is omitted), and single-flight `refresh_token` locking backed by atomic `0600` POSIX file persistence (`FileTokenStore`).
+   - Executes 7 permission-scoped organizer workflows: drafting chapter events, looking up chapter events (including drafts), checking in attendees & reading attendance summaries, reviewing/resolving moderation queues, reading/updating chapter info, searching community content, and listing/summarizing virtual event transcripts (with deterministic local summary fallback).
+2. **Bevy Public APIs Integration (`src/public-api/`)**:
+   - Strictly unauthenticated HTTP `GET` client (`credentials: 'omit'`, stripping `Authorization`, `Cookie`, `X-API-Key`, `Proxy-Authorization`, and `Set-Cookie`).
+   - Supports `/api/chapter/`, `/api/chapter/{chapter}/event/` (with slug-to-ID fallback and `/api/search/chapter/` fallback on 403/404), `/api/event/`, `/api/event/{id}/speaker/` (with `/people/` fallback), `/api/event/{id}/agenda/`, and `/api/cohosted_event/`, plus visible public `ticketTiers`, `currency`, and `partners`.
+   - Enforces strict allowlist normalization (`normalizer.ts`) with zero attendee PII retention and same-origin pagination verification with cycle detection.
+3. **Organizer Session API Enrichment & Reporting (`src/organizer-api/`, `src/reporting/`)**:
+   - Optional server-RAM `organizerSessionId` (`BEVY_SESSION_ID` or runtime `POST /api/config`) unlocks `/api/ticket/`, `/api/discount/`, `/api/attendee/` (reduced in-memory to aggregate counts, daily registration dates, ticket-type counts, and discount-code counts with zero PII retained), and `/api/order/` (paid vs. open/abandoned checkout recovery value). When absent, public visible tiers are analyzed and OAuth Bearer mode falls back silently on `401`/`403`.
+   - Computes 7-section `completenessScorePct`, tier fill/status (`sold-out`, `near-capacity`, `under-utilized`, `healthy`, `unlimited`), discount revenue buckets, promo utilization, daily registration velocity (all-time, 7-day, OLS slope), cap-constrained `Conservative`/`Expected`/`Optimistic` forecast scenarios, weekly milestones, bottlenecks, and a prioritized Strategy Playbook.
+   - Exports in four formats: `json`, `markdown`, `csv` (RFC 4180, 31-column `CSV_REPORT_HEADERS`, formula-injection neutralization), and `html` (escaped HTML5 with light/dark `color-scheme`, `text-scale: scale`, KPI cards, pure inline `<svg>` charts/bars, and `http:`/`https:` link validation).
 
-1. **Bevy Community Assistant MCP Integration**: Connects over Streamable HTTP (`POST`/`DELETE` + JSON-RPC 2.0 + SSE) with OAuth 2.1 + PKCE (`S256`) sign-in, RFC 9728 Protected Resource Metadata & RFC 8414/OIDC Authorization Server discovery, RFC 8707 `resource` binding, and RFC 7591 Dynamic Client Registration. Supports all seven organizer workflows strictly within the signed-in organizer's permissions:
-   - Drafting chapter events
-   - Looking up chapter events (including drafts)
-   - Checking in attendees & reading aggregate attendance summaries
-   - Reviewing and resolving moderation queues
-   - Reading and updating chapter information
-   - Searching community content
-   - Listing and summarizing virtual event transcripts (with deterministic local summary fallback)
-2. **Bevy Public APIs Integration**: Unauthenticated, strictly read-only HTTP `GET` client for public chapter directories (`/api/chapter/`), chapter events (`/api/chapter/{chapter}/event/`), public events (`/api/event/`), speaker profiles (`/api/event/{id}/speaker/` and `/people/`), agendas (`/api/event/{id}/agenda/`), and co-hosted events (`/api/cohosted_event/`), using strict allowlist projection and same-origin pagination guards.
-3. **Detailed Event & Chapter Reporting**: Aggregates public and optional MCP organizer data into structured metrics, completeness scoring, and four export formats (`json`, `markdown`, `csv`, `html`).
+---
 
-## Prerequisites
+## Prerequisites & Quickstart
 
 - **Node.js `>= 22.0.0`** (ESM)
-- **npm** (for TypeScript build and running tests)
+- **npm**
 
-## Installation & Build
+### Install, Lint, Typecheck, Build & Test
 
 ```sh
 npm install
 npm run lint
 npm run typecheck
 npm run build
+npm test
 ```
+
+| Script | Underlying Command | Purpose |
+|---|---|---|
+| `npm run lint` | `node scripts/lint.mjs` | Runs strict `tsc --noEmit`, `node --check` on `src/web/public/app.js` & `scripts/*.mjs`, Web CSP/MWG static checks, and repo hygiene scan |
+| `npm run typecheck` | `tsc --noEmit` | Full TypeScript typecheck across `src/**/*.ts` and `test/**/*.ts` |
+| `npm run build` | `tsc -p tsconfig.json` + `node scripts/build-assets.mjs` | Compiles TypeScript to `dist/` and copies `src/web/public/*` into `dist/src/web/public/` |
+| `npm test` | `npm run build` + `node scripts/run-tests.mjs` | Runs `node --test` across all `dist/test/**/*.test.js` suites using deterministic local mock servers |
+| `npm start` | `node dist/src/cli/index.js serve` | Launches the Web Organizer Dashboard & HTTP API server on `http://127.0.0.1:3847` |
+
+### Quickstart (GDG Default Example)
+
+Create a local `.gitignore`d `./bevy-manager.config.json` (recommended default for GDG communities):
+
+```json
+{
+  "communityUrl": "https://gdg.community.dev"
+}
+```
+
+Or copy `.env.example` to `.env`, then start the Web Dashboard or run CLI commands against an example GDG chapter such as `gdg-montreal` (chapter ID `954`):
+
+```sh
+npm run build
+npm start
+# Open http://127.0.0.1:3847 in your browser
+
+# Or explore directly via CLI:
+node dist/src/cli/index.js public chapter-events gdg-montreal
+node dist/src/cli/index.js report chapter gdg-montreal --year 2026 --format markdown
+```
+
+> **Note:** In `src/config/config.ts`, `communityUrl` defaults to `undefined` when no JSON config file, environment variable, or `--community-url` flag is supplied. The active local `.gitignore`d `./bevy-manager.config.json` sets `https://gdg.community.dev` as the recommended community target.
+
+---
 
 ## Configuration
 
 Configuration is resolved in strict precedence order:
-**CLI Flags > Environment Variables > JSON Config File (`BEVY_CONFIG_PATH` or `./bevy-manager.config.json`) > Defaults**.
+**CLI Flags > Environment Variables > JSON Config File (`BEVY_CONFIG_PATH` / `--config`, else `./bevy-manager.config.json`) > Defaults**.
 
-| Config Key | Environment Variable | CLI Flag | Default | Notes |
+- If `BEVY_CONFIG_PATH` or `--config` is explicitly provided and missing/invalid JSON, loading fails with `ConfigError('CONFIG_INVALID')`. An absent default `./bevy-manager.config.json` is silently ignored.
+- All external HTTP(S) URLs are validated by `validateSafeHttpUrl()` (rejecting embedded `user:pass@` credentials, link-local/cloud metadata hosts `169.254.0.0/16`, `fe80::/10`, `::ffff:169.254.*`, and non-HTTPS non-loopback URLs unless `allowInsecureHttp` is enabled).
+
+### Complete Configuration & Environment Variable Reference (14 Env Vars)
+
+| Config Key (`AppConfig`) | Environment Variable | CLI Flag(s) | Default | Validation & Runtime Mutability |
 |---|---|---|---|---|
-| `communityUrl` | `BEVY_COMMUNITY_URL` | `--community-url` | *(required for live calls)* | `https://` required unless loopback or `allowInsecureHttp` |
-| `mcpEndpoint` | `BEVY_MCP_ENDPOINT` | `--mcp-endpoint` | Discovered via `/agent-setup/prompt.md`, else `<communityUrl>/mcp/community/` | Canonical endpoint URL |
-| `agentSetupUrl` | `BEVY_AGENT_SETUP_URL` | `--agent-setup-url` | `<communityUrl>/agent-setup/prompt.md` | Agent setup markdown URL |
-| `oauthClientId` | `BEVY_OAUTH_CLIENT_ID` | `--oauth-client-id` | *(Dynamic Client Registration)* | Optional pre-registered client ID |
-| `oauthRedirectUri` | `BEVY_OAUTH_REDIRECT_URI` | `--oauth-redirect-uri` | Ephemeral loopback callback | Derived from bound port in CLI/Web |
-| `oauthScopes` | `BEVY_OAUTH_SCOPES` | `--oauth-scopes` | *(Server `scopes_supported`)* | Space-delimited scopes |
-| `tokenStorePath` | `BEVY_TOKEN_STORE_PATH` | `--token-store` | `./.bevy-manager/tokens.json` | OAuth token cache (`0600` on POSIX) |
-| `requestTimeoutMs` | `BEVY_REQUEST_TIMEOUT_MS` | `--timeout-ms` | `15000` | Integer `1000..120000` |
-| `publicMaxPages` | `BEVY_PUBLIC_MAX_PAGES` | `--max-pages` | `50` | Integer `1..500` |
-| `serverHost` | `BEVY_SERVER_HOST` | `--host` | `127.0.0.1` | Web dashboard bind host |
-| `serverPort` | `BEVY_SERVER_PORT` | `--port` | `3847` | Web dashboard bind port (`0..65535`) |
-| `allowInsecureHttp` | `BEVY_ALLOW_INSECURE_HTTP` | `--allow-insecure-http` | `false` | Local non-loopback HTTP testing only |
-| `organizerSessionId` | `BEVY_SESSION_ID` | *(Runtime RAM only)* | *(optional)* | Optional Bevy `sessionid` cookie in server RAM; unlocks hidden tiers, promo codes, registration velocity, and orders |
+| *(config file path)* | `BEVY_CONFIG_PATH` | `--config <path>` | `./bevy-manager.config.json` | Optional unless explicitly set. Startup only. |
+| `communityUrl` | `BEVY_COMMUNITY_URL` | `--community-url <url>` | `undefined` *(local `.gitignore`d `bevy-manager.config.json` sets `https://gdg.community.dev`)* | `https:` required unless loopback (`localhost`, `127.0.0.1`, `[::1]`) or `allowInsecureHttp`; trailing slash/search/hash stripped. **Mutable via `POST /api/config`.** |
+| `mcpEndpoint` | `BEVY_MCP_ENDPOINT` | `--mcp-endpoint <url>` | `undefined` *(discovered via `agentSetupUrl`, else `<communityUrl>/mcp/community/`)* | Validated URL; strips search/hash; normalizes `/mcp/community` to `/mcp/community/`. **Mutable via `POST /api/config`.** |
+| `agentSetupUrl` | `BEVY_AGENT_SETUP_URL` | `--agent-setup-url <url>` | `<communityUrl>/agent-setup/prompt.md` *(when `communityUrl` set)* | Validated HTTP(S) URL; auto-updates when `communityUrl` changes unless explicitly overridden. **Mutable via `POST /api/config`.** |
+| `oauthClientId` | `BEVY_OAUTH_CLIENT_ID` | `--oauth-client-id <id>` | `undefined` *(triggers RFC 7591 Dynamic Client Registration)* | Non-empty string. **Mutable via `POST /api/config`.** |
+| `oauthRedirectUri` | `BEVY_OAUTH_REDIRECT_URI` | `--oauth-redirect-uri <uri>` | `undefined` *(CLI: ephemeral `http://127.0.0.1:<port>/oauth/callback`; Web: `http://<host>:<port>/api/auth/callback`)* | Validated HTTP(S) URL. **Mutable via `POST /api/config`.** |
+| `oauthScopes` | `BEVY_OAUTH_SCOPES` | `--oauth-scopes <scopes>` | `undefined` *(uses server PRM/AS `scopes_supported`)* | Space-delimited string (CLI/Env/JSON) or `string[]` (JSON/runtime patch); deduplicated. **Mutable via `POST /api/config`.** |
+| `organizerSessionId` | `BEVY_SESSION_ID` | *(none — server RAM only)* | `undefined` | **Env var or runtime `POST /api/config` RAM only.** Never read from JSON config files, never written to disk, never returned by `sanitizeConfig()` (exposed only as boolean `hasOrganizerSession`). |
+| `tokenStorePath` | `BEVY_TOKEN_STORE_PATH` | `--token-store <path>` | `./.bevy-manager/tokens.json` | Resolved relative to `cwd`; atomic temp-file writes with `0600` POSIX permissions. **Immutable at runtime.** |
+| `requestTimeoutMs` | `BEVY_REQUEST_TIMEOUT_MS` | `--timeout-ms <ms>` | `15000` | Integer `1000..120000`. **Mutable via `POST /api/config`.** |
+| `publicMaxPages` | `BEVY_PUBLIC_MAX_PAGES` | `--max-pages <n>` | `50` | Integer `1..500`. **Mutable via `POST /api/config`.** |
+| `serverHost` | `BEVY_SERVER_HOST` | `--host <host>` | `127.0.0.1` | Bind hostname. **Immutable at runtime.** |
+| `serverPort` | `BEVY_SERVER_PORT` | `--port <port>` | `3847` | Integer `0..65535`. **Immutable at runtime.** |
+| `allowInsecureHttp` | `BEVY_ALLOW_INSECURE_HTTP` | `--allow-insecure-http`, `--no-allow-insecure-http` | `false` | Boolean (`true`/`1`/`yes`, `false`/`0`/`no`). **Mutable via `POST /api/config`.** |
 
-Copy `.env.example` to `.env` (or create `./bevy-manager.config.json`) to configure your Bevy community without storing any credentials in source control.
+Attempting to modify `tokenStorePath`, `serverHost`, or `serverPort` via `POST /api/config` throws `ConfigError('CONFIG_INVALID')` (`400`).
 
-## Bevy Community Assistant MCP & OAuth Setup
+---
 
-1. Configure `BEVY_COMMUNITY_URL=https://your-community.example.com`.
-2. Authenticate using either the CLI (`auth login`) or the Web Dashboard (**Connection & Auth** tab):
-   - Discovers the MCP endpoint from `/agent-setup/prompt.md` (or uses `BEVY_MCP_ENDPOINT`).
-   - Resolves OAuth Protected Resource Metadata (RFC 9728) and Authorization Server Metadata (RFC 8414 / OIDC).
-   - Performs RFC 7591 Dynamic Client Registration when `oauthClientId` is omitted.
-   - Runs OAuth 2.1 Authorization Code + PKCE (`S256`) with `resource` binding (RFC 8707).
-   - Caches tokens keyed by `(communityUrl, mcpEndpoint, clientId, scopes)` with single-flight `refresh_token` handling.
-3. All MCP operations run strictly under the organizer's token permissions. `401`/`403`/`insufficient_scope` responses fail cleanly without privilege escalation or unauthenticated fallback.
+## CLI Reference (`bevy-manager`)
 
-## Bevy Public APIs
+Run via `node dist/src/cli/index.js` or `npx bevy-manager` (after `npm run build`).
 
-`BevyPublicClient` sends **strictly unauthenticated `GET` requests** (`credentials: 'omit'`, stripping any `Authorization`, `Cookie`, or `X-API-Key` headers):
-- `GET /api/chapter/` & `GET /api/chapter/{chapter}/`
-- `GET /api/chapter/{chapter}/event/`
-- `GET /api/event/` & `GET /api/event/{id}/`
-- `GET /api/event/{id}/speaker/` (with `/people/` fallback)
-- `GET /api/event/{id}/agenda/`
-- `GET /api/cohosted_event/` & `GET /api/cohosted_event/{id}/`
+### Exit Codes & Global Flags
 
-All responses pass through strict allowlist normalizers (`src/public-api/normalizer.ts`) so attendee PII cannot pass through, and pagination `next` links are verified same-origin.
+- **Exit codes**: `0` on success or `--help` / `-h` / `help` / empty arguments (without requiring `communityUrl`); `1` on configuration or runtime errors; `2` on unknown CLI flags or missing flag values.
+- **Global config flags** (supported on any command): `--config <path>`, `--community-url <url>`, `--mcp-endpoint <url>`, `--agent-setup-url <url>`, `--oauth-client-id <id>`, `--oauth-redirect-uri <uri>`, `--oauth-scopes <scopes>`, `--token-store <path>`, `--timeout-ms <ms>`, `--max-pages <n>`, `--host <host>`, `--port <port>`, `--allow-insecure-http`, `--no-allow-insecure-http`.
+- **Global output/help flags**: `--json` (machine-readable JSON output for stdout and errors), `--help`, `-h`.
 
-## Detailed Event Reporting
+### Commands & Subcommands (19 Commands)
 
-Reports combine public event snapshots (including visible ticket tiers, currency, and sponsors/partners) with optional MCP metrics (`--include-mcp` / `includeMcp=true`) and optional server-side Organizer Session API analytics (`BEVY_SESSION_ID` or RAM-only runtime configuration):
-- **Event Metrics**: Format (`virtual`, `in-person`, `hybrid`, `unknown`), duration minutes, speaker counts/bios/companies, agenda session counts/scheduled minutes/stages, co-host chapter count & registrations, capacity utilization %, check-in rate %, no-show count, moderation pending count, transcript summary/takeaways, partners/sponsors, and a 7-section completeness score (`completenessScorePct`).
-- **Ticketing, Revenue & Forecasting Analytics**: Ticket tier breakdown (including hidden/access-code tiers when organizer session is present), venue capacity vs. tier-allocated buffer, discount-rate revenue buckets, promo code utilization & revenue, paid/abandoned order totals, daily registration velocity with 7-day/all-time pace & OLS trend, cap-constrained Conservative/Expected/Optimistic forecast scenarios, weekly trajectory milestones, bottleneck alerts, and a prioritized Strategy Playbook.
-- **Chapter Rollup Metrics**: Total events, event start dates, total registrations, total checked-in, average check-in rate %, deduplicated unique speakers, total co-host collaborations, and average completeness score.
-- **Export Formats**:
-  - `json`: Structured `EventReport` / `ChapterEventsReport` JSON (rendered in the dashboard across interactive KPI cards, SVG trajectory & bar charts, live What-If Simulator sliders, and filterable tier/promo tables)
-  - `markdown`: Human-readable report with overview, ticketing/revenue, forecast/playbook, partners, highlights, and warnings
-  - `csv`: RFC 4180 31-column CSV with spreadsheet formula-injection neutralization
-  - `html`: Standalone escaped HTML5 report with `<meta name="color-scheme" content="light dark">`, `<meta name="text-scale" content="scale">`, KPI cards, pure inline `<svg>` charts/bars, and `http:`/`https:` URL validation (`script-src 'none'`)
+#### Authentication (`auth`)
+- `auth login [--scopes <space-separated>]` — Runs interactive loopback OAuth 2.1 + PKCE (`S256`) login.
+- `auth status` — Displays sanitized OAuth token and endpoint status (safe to run even before `communityUrl` is configured).
+- `auth logout` — Clears the stored OAuth token for the active `(communityUrl, mcpEndpoint, clientId, scopes)` key.
 
-## CLI Usage
+#### Public API Explorer (`public` — unauthenticated `GET` only)
+- `public chapters [--search <q>] [--page <n>] [--page-size <n>] [--all]` — Lists public chapters.
+- `public chapter-events [<chapter> | --chapter <c>] [--status <s>] [--page <n>] [--page-size <n>] [--all]` — Lists public events for a chapter slug or numeric ID (e.g., `gdg-montreal` or `954`).
+- `public events [--search <q>] [--status <s>] [--cohosting] [--page <n>] [--page-size <n>] [--all]` — Lists public events across the community.
+- `public event [<eventId> | --event <id>]` — Fetches a full `EventSnapshot` (event, chapter, speakers with `/people/` fallback, agenda, and co-hosted events).
+- `public cohosts [<eventId> | --event <id>]` — Fetches all pages of co-hosted chapter records for an event.
 
-Run via `node dist/src/cli/index.js` or `npx bevy-manager` (after `npm run build`):
+#### Organizer Assistant MCP Workflows (`mcp` — requires OAuth 2.1 login)
+- `mcp tools` — Lists tools exposed by the Community Assistant MCP server (`tools/list`).
+- `mcp draft-event --chapter <id> --title <t> --start <iso> [--end <iso>] [--description <d>] [--event-type <type>] [--virtual]` — Creates a draft chapter event.
+- `mcp lookup-events --chapter <id> [--status <s>] [--query <q>] [--limit <n>]` — Looks up chapter events (including drafts).
+- `mcp checkin --event <id> [--attendee <id> | --registration <id>] [--undo]` — Checks an attendee in (or undoes check-in with `--undo`). Requires `--attendee` or `--registration`.
+- `mcp moderation [--chapter <id>] [--status <s>] [--item <id> --decision approve|reject|flag [--note <n>]]` — Lists the moderation queue or resolves an item (`--item` and `--decision` must be supplied together).
+- `mcp chapter-info [<chapter> | --chapter <id>] [--title <t>] [--description <d>] [--city <c>] [--state <s>] [--country <co>] [--timezone <tz>] [--website <url>]` — Reads chapter info if no update flags are given; updates chapter info when any update flag is provided.
+- `mcp search [<query> | --query <q>] [--chapter <id>] [--types <t1,t2>] [--limit <n>]` — Searches community content via MCP.
+- `mcp transcripts [<eventId> | --event <id>] [--summarize] [--transcript-id <id>]` — Lists event transcripts, or summarizes a transcript when `--summarize` or `--transcript-id` is passed (with deterministic local summary fallback if no server summary tool is available).
+
+#### Event & Chapter Reporting (`report`)
+- `report event [<eventId> | --event <id>] [--format json|markdown|csv|html] [--out <path>] [--include-mcp]` — Generates a single event report enriched with public snapshot data, optional MCP metrics (`--include-mcp`), and optional Organizer Session API ticketing/forecasting analytics.
+- `report chapter [<chapter> | --chapter <c>] [--year <YYYY>] [--format json|markdown|csv|html] [--out <path>] [--include-mcp]` — Generates a chapter rollup report. `--year` validates a 4-digit integer in `1970..2100`. *(Note: `--year` remains supported in the CLI and `/api/reports/chapter/:chapter?year=<YYYY>` HTTP endpoint, while Year filter inputs were intentionally removed from the Web Dashboard UI.)*
+
+#### Web Dashboard Server (`serve`)
+- `serve [--host <h>] [--port <p>]` — Starts the Web Organizer Dashboard & HTTP API server until `SIGINT`/`SIGTERM`.
 
 ```sh
-# Help (works without BEVY_COMMUNITY_URL)
-node dist/src/cli/index.js --help
-
-# Authenticate to Community Assistant MCP
-node dist/src/cli/index.js auth login --community-url https://community.example.com
-node dist/src/cli/index.js auth status --community-url https://community.example.com
-node dist/src/cli/index.js auth logout --community-url https://community.example.com
-
-# Explore Public APIs (no auth required)
-node dist/src/cli/index.js public chapters --search "San Francisco"
-node dist/src/cli/index.js public chapter-events sf-cloud-builders
-node dist/src/cli/index.js public events --status Published --cohosting
-node dist/src/cli/index.js public event 5001
-node dist/src/cli/index.js public cohosts 5001
-
-# Run Organizer MCP Workflows
-node dist/src/cli/index.js mcp tools
-node dist/src/cli/index.js mcp draft-event --chapter 42 --title "Monthly Meetup" --start 2026-11-10T18:00:00Z --virtual
-node dist/src/cli/index.js mcp lookup-events --chapter 42 --status Draft
-node dist/src/cli/index.js mcp checkin --event 101 --attendee att-2
-node dist/src/cli/index.js mcp moderation --chapter 42 --item mod-1 --decision approve --note "Verified"
-node dist/src/cli/index.js mcp chapter-info 42 --city "Seattle"
-node dist/src/cli/index.js mcp search "workshop" --chapter 42
-node dist/src/cli/index.js mcp transcripts 101 --summarize
-
-# Generate Event & Chapter Reports
-node dist/src/cli/index.js report event 5001 --format markdown --include-mcp --out ./reports/event-5001.md
-node dist/src/cli/index.js report chapter sf-cloud-builders --year 2026 --format csv --out ./reports/chapter.csv
-
-# Start Web Organizer Dashboard & API Server
+# Examples
+node dist/src/cli/index.js auth login --community-url https://gdg.community.dev
+node dist/src/cli/index.js public chapters --search "Montreal"
+node dist/src/cli/index.js public chapter-events gdg-montreal --all
+node dist/src/cli/index.js mcp lookup-events --chapter 954 --status Draft
+node dist/src/cli/index.js report event 128961 --format html --include-mcp --out ./reports/event-128961.html
+node dist/src/cli/index.js report chapter gdg-montreal --year 2026 --format csv --out ./reports/gdg-montreal-2026.csv
 node dist/src/cli/index.js serve --host 127.0.0.1 --port 3847
 ```
 
-Add `--json` to any command for machine-readable JSON output.
+---
 
-## Web Organizer Dashboard
+## Web Organizer Dashboard & HTTP API
 
-Start the dashboard server:
+Start the server (`npm start` or `node dist/src/cli/index.js serve`) and open `http://127.0.0.1:3847`.
 
-```sh
-npm start
-```
+### Dashboard Highlights
 
-Open `http://127.0.0.1:3847` in your browser. The dashboard includes four keyboard-accessible tabs (`Public Explorer`, `Organizer Assistant (MCP)`, `Event Reports` with integrated Find & Select Event search, multi-tab interactive analytics, live What-If Simulator, and safe inline HTML preview + Open in New Tab, plus `Connection & Auth` with session-sticky active chapter and RAM-only Organizer Session controls). It follows **Modern Web Guidance** practices for system light/dark themes, OS text scaling (`<meta name="text-scale" content="scale">`), `closedby="any"` dialogs, IME-safe Enter handling, and `:user-invalid` / `aria-invalid` form accessibility.
+- **Design Language**: Redesigned UI inspired by `https://developers.google.com/program` and `https://gdg.community.dev/`, featuring a 4-color `.google-accent-bar`, sticky frosted `.site-header` with GDG bracket logo, `.hero-banner` with quick CTAs (`Open Event Reports`, `Configure Connection`), Material 3 pill buttons/tabs, Google palette tokens, tabular numerals, light/dark `color-scheme`, OS `text-scale: scale`, `forced-colors: active`, and `prefers-reduced-motion` support.
+- **Header Badges & Session Persistence**:
+  - Clickable `#badge-community` and `#badge-chapter` jump directly to Connection & Auth settings; `#badge-auth` shows live MCP OAuth state.
+  - `window.sessionStorage` persists public identifiers only (zero secrets): `bevy_manager_session_chapter` (`{ id, slug, title, input }`), `bevy_manager_session_event` (`{ id, title, startDate }`), and `bevy_manager_session_community`.
+  - Setting an active chapter (e.g., `gdg-montreal` / `954`) automatically populates public chapter inputs with `slug || id || input` and MCP numeric chapter inputs with `id || input || slug`; switching `communityUrl` clears stale chapter/event session state.
+- **4 Accessible Workspace Tabs** (full `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard navigation):
+  1. **Public Explorer**: Load chapters (clicking a chapter title sets the active session chapter), search public events (opening full snapshots in a native `<dialog id="detail-dialog" closedby="any">` modal), and inspect event snapshots & co-hosts.
+  2. **Organizer Assistant (MCP)**: Discover server tools and run all 7 organizer workflows (6 workflow cards + structured JSON output viewer).
+  3. **Event Reports**:
+     - Switch between **Single Event Report** and **Chapter Rollup Report**.
+     - Integrated **Find & Select Event** subpanel (`#report-event-finder`) inside `#form-reports` with auto-filled active chapter, IME-safe `Enter` handling, and one-click row selection (`#report-selected-event-info`). Year filter inputs were intentionally removed from the Web UI.
+     - **JSON Single Event Report**: Executive KPI strip + 4 accessible nested subtabs:
+       - *Forecast & Strategy*: Interactive SVG trajectory chart, 4-slider live **What-If Simulator** (Capacity Adjustment, Daily Registration Pace, Final-Week Surge Multiplier, Avg Price Adjustment), bottlenecks, scenarios, tier projections, weekly milestones, and prioritized Strategy Playbook.
+       - *Revenue & Discounts*: Discount-rate revenue tables with inline SVG progress bars, tier fill bars, and paid/abandoned order cards.
+       - *Tiers & Promo Codes*: Public vs. hidden tier tables, per-tier segmented SVG mix cards (Full/Discounted/Comp), and live promo code search filter.
+       - *Event Details & Program*: Metadata, highlights, speakers, agenda, co-hosts, partners/sponsors, engagement/transcripts, analytics dashboards, warnings, and collapsible Raw JSON payload.
+     - **HTML Report Preview**: `renderSafeHtmlReport()` parses server-generated HTML with `DOMParser` and clones nodes exclusively through strict tag/SVG/class/URL allowlists, paired with an **Open in New Tab** toolbar link.
+  4. **Connection & Auth**: Ad-hoc runtime configuration (`POST /api/config`) without restarting the server—including RAM-only `organizerSessionId` (`type="password"`, never saved to `sessionStorage` or disk, cleared from the input on submit), **Clear Session Cookie**, **Reset to Startup Defaults**, collapsible Advanced Connection Settings, OAuth 2.1 popup sign-in/sign-out/refresh, and the Active Sanitized Configuration table.
 
-### HTTP API Endpoints
-- `GET /api/health` — Connection and authentication status (works before `communityUrl` is configured)
-- `GET /api/config` — Sanitized configuration (zero secrets)
-- `POST /api/config`, `POST /api/config/reset` — CSRF-protected ad-hoc runtime configuration updates and reset to server startup defaults
-- `POST /api/auth/login`, `GET /api/auth/callback`, `POST /api/auth/logout` — CSRF-protected OAuth 2.1 flow
-- `GET /api/public/chapters`, `/api/public/chapters/:chapter/events`, `/api/public/events`, `/api/public/events/:id`, `/api/public/events/:id/cohosts` — Strictly `GET`-only (`405 Method Not Allowed` for non-GET)
-- `GET /api/mcp/tools`, `POST /api/mcp/workflows/:workflow` — CSRF-protected organizer MCP workflows
-- `GET /api/reports/event/:id`, `GET /api/reports/chapter/:chapter` — Event and chapter reports (`format=json|markdown|csv|html`, `includeMcp=true|false`, `download=true|false`, `year=<YYYY>` for chapter rollup filtering)
+### HTTP API Endpoints (`src/web/server.ts`)
 
-## Security Model
+| Method & Path | Query / Body Parameters | Behavior & Notes |
+|---|---|---|
+| `GET /`, `/index.html`, `/styles.css`, `/app.js` | — | Serves dashboard assets (`Cache-Control: no-cache`, `STRICT_CSP_HEADER`). |
+| `GET /api/health` | — | Returns `{ ok, configured, communityUrl, mcpEndpoint, authenticated, hasOrganizerSession, redirectUri }` (works before `communityUrl` is set). |
+| `GET /api/config` | — | Returns `sanitizeConfig(activeConfig)` (`hasOrganizerSession` boolean; zero secrets/tokens). |
+| `POST /api/config` | JSON `RuntimeConfigPatch` | Applies mutable runtime config in memory, rebuilds clients, clears pending logins, returns `{ ok, config, health }`. Rejects immutable keys (`tokenStorePath`, `serverHost`, `serverPort`) with `400`. |
+| `POST /api/config/reset` | `{}` | Restores server startup configuration and returns `{ ok, config, health }`. |
+| `POST /api/auth/login` | Optional `{ scopes }` | Starts OAuth 2.1 + PKCE flow, returns `{ authorizationUrl, state }`, sets `HttpOnly; SameSite=Lax` cookie `bevy_oauth_bind` (10-min TTL). |
+| `GET /api/auth/callback` | `state`, `code`, `error`, `error_description` | Verifies single-use `state` and constant-time `bevy_oauth_bind` cookie; renders HTML completion/error page. |
+| `POST /api/auth/logout` | `{}` | Clears stored OAuth token for active config and closes MCP client. |
+| `GET /api/public/chapters` | `search`, `page`, `pageSize`, `allPages` | Read-only proxy (`/api/public/*` returns `405 Method Not Allowed` with `Allow: GET` for non-`GET`). |
+| `GET /api/public/chapters/:chapter/events` | `status`, `search`, `year` (`1970..2100` or `all`), `page`, `pageSize`, `allPages` | Defaults to `allPages=true` when `search` or `year` is supplied. |
+| `GET /api/public/events` | `search`, `status`, `allowsCohosting`, `year`, `page`, `pageSize`, `allPages` | Community-wide public event search. |
+| `GET /api/public/events/:id` | — | Returns full `EventSnapshot`. |
+| `GET /api/public/events/:id/cohosts` | — | Returns all pages of co-hosted chapter records. |
+| `GET /api/mcp/tools` | — | Lists discovered MCP server tools (`{ tools }`). |
+| `POST /api/mcp/workflows/:workflow` | JSON workflow payload | `:workflow` in `draft-event`, `lookup-events`, `checkin` (supports `action: "summary"` / `summaryOnly: true`), `moderation`, `chapter-info`, `search`, `transcripts` (`summarize: true` / `action: "summarize"` / `transcriptId`). Unknown workflow returns `404 UNKNOWN_WORKFLOW`. |
+| `GET /api/reports/event/:id` | `format=json\|markdown\|csv\|html`, `includeMcp=true\|false`, `download=true\|false` | Generates single event report (`attachment` on `download=true`, `csv`, or `markdown`; `inline` otherwise). |
+| `GET /api/reports/chapter/:chapter` | `format=json\|markdown\|csv\|html`, `includeMcp=true\|false`, `download=true\|false`, `year=<YYYY>\|all` | Generates chapter rollup report (`year` `1970..2100` or `all`). |
 
-- **Zero Hardcoded Credentials**: No tokens, secrets, or personal paths in code or documentation; token files use `0600` permissions on POSIX and are `.gitignore`d.
-- **SSRF Validation**: External configuration and OAuth discovery URLs reject embedded credentials, link-local/cloud metadata IPs (`169.254.0.0/16`, `fe80::/10`, `::ffff:169.254.*`), and non-HTTPS non-loopback URLs unless `allowInsecureHttp` is enabled.
-- **CSP & XSS Prevention**: Strict CSP (`default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`), `X-Frame-Options: DENY` (`SAMEORIGIN` on inline standalone HTML reports), `Cross-Origin-Opener-Policy: same-origin-allow-popups`, `Cross-Origin-Resource-Policy: same-origin`, `Permissions-Policy: camera=(), geolocation=(), microphone=()`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, zero `innerHTML` usage, and `http:`/`https:` scheme validation on rendered links.
-- **CSRF & Login-CSRF Protection**: Mutating `POST` routes enforce `Content-Type: application/json`, trusted `Host`, `Origin`, and `Sec-Fetch-Site` checks. OAuth login binds single-use, short-lived `state` to an `HttpOnly; SameSite=Lax` cookie verified with constant-time comparison.
+---
 
-## Testing
+## Security & Modern Web Guidance Model
 
-Run typechecking, build, and the full test suite (using deterministic local mock servers for both Bevy Public APIs and Community Assistant MCP/OAuth):
-
-```sh
-npm run lint
-npm run typecheck
-npm run build
-npm test
-```
+- **Strict Content Security Policy**:
+  - Dashboard HTML & OAuth callback (`STRICT_CSP_HEADER`): `default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'` with `X-Frame-Options: DENY`.
+  - Standalone HTML reports (`REPORT_HTML_CSP_HEADER`): `default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'` with `X-Frame-Options: SAMEORIGIN`.
+  - Global headers on all responses: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`, `Cross-Origin-Resource-Policy: same-origin`, `Permissions-Policy: camera=(), geolocation=(), microphone=()`.
+- **Zero Unsafe DOM Sinks or Inline Style Mutations**: `scripts/lint.mjs` fails if `app.js` uses `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, or `setAttribute('style', ...)`.
+- **MWG Invariants Enforced by `scripts/lint.mjs`**:
+  - `<meta name="color-scheme" content="light dark">` and `<meta name="text-scale" content="scale">` in `index.html`.
+  - Native `<dialog id="detail-dialog" closedby="any">` without redundant `role="dialog"` or `aria-modal`.
+  - `dialog:modal { overscroll-behavior: contain; }` in `styles.css`, with no `body:has(dialog[open])` scroll locks or `html { font-size: ... }` root overrides.
+  - Repository hygiene scan blocking personal user paths, GitHub tokens, and API key literals.
+- **CSRF & Login-CSRF Defenses**: All mutating `POST` routes require `Content-Type: application/json`, a `1 MB` max body, trusted `Host` (matching active host & bound port), matching `Origin` (when present), and `Sec-Fetch-Site` rejecting `cross-site` / `same-site`. OAuth login binds single-use `state` to the `HttpOnly; SameSite=Lax` `bevy_oauth_bind` cookie verified via `crypto.timingSafeEqual`.
+- **Credential Hygiene**: OAuth tokens are stored in `tokenStorePath` with `0600` POSIX permissions; `organizerSessionId` (`BEVY_SESSION_ID`) lives strictly in server RAM; public API calls use `credentials: 'omit'` and allowlist normalizers.
