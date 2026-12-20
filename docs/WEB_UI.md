@@ -4,6 +4,70 @@
 
 ---
 
+## Site Map & User Navigation Flow
+
+```mermaid
+flowchart TD
+    Entry["Open http://127.0.0.1:3847"] --> GateCheck{"Authenticated or Public Mode?"}
+
+    subgraph Gate["Onboarding Gate (#onboarding-gate)"]
+        Step1["Step 1: OAuth Sign-In (#gate-step-auth) + Remote Callback Paste + Advanced Drawer"]
+        Step2["Step 2: Select Chapter (#gate-step-chapter) via get_my_chapters or Public Search"]
+        Step1 -->|"OAuth complete"| Step2
+    end
+
+    GateCheck -->|"Signed out"| Step1
+    GateCheck -->|"Signed in, no chapter"| Step2
+    Step1 -->|"Continue in Public Mode"| Workspace
+    Step2 -->|"Chapter selected"| Workspace
+    GateCheck -->|"Ready"| Workspace
+
+    subgraph Workspace["Main Dashboard Workspace"]
+        Header["Sticky Header Badges: #badge-community, #badge-chapter, #badge-auth"]
+        Hero["Hero Banner (Quick CTAs: Reports, Connect, Compact Toggle)"]
+
+        subgraph TabBar["4 Top-Level Tabs (hash tab=public, mcp, reports, auth)"]
+            TabPublic["Tab 1: Public Explorer (#panel-public) — Chapters, Events, Event Snapshot & Co-hosts"]
+            TabMcp["Tab 2: Organizer Assistant MCP (#panel-mcp) — Tools, Result Card, 8 Workflow Cards, Organizer REST Card"]
+            TabReports["Tab 3: Event Reports (#panel-reports) — Scope Switcher, Event Finder, Formats (json/md/csv/html)"]
+            TabAuth["Tab 4: Connection & Auth (#panel-auth) — Ad-hoc Config, RAM sessionid, OAuth Controls"]
+        end
+
+        subgraph ReportViews["Event Reports Output (#report-output)"]
+            SubForecast["Subtab 1: Forecast & Strategy (SVG Trajectory & What-If Simulator)"]
+            SubRevenue["Subtab 2: Revenue & Discounts (SVG Progress Bars & Orders)"]
+            SubTiers["Subtab 3: Tiers & Promo Codes (Mix Bars & Search Filter)"]
+            SubDetails["Subtab 4: Event Details & Program (Metadata, Speakers, Raw JSON)"]
+            ChapterView["Chapter Rollup View (Post-load Year Filter Pills & Drill-down)"]
+            HtmlPreview["Safe HTML Preview (DOMParser Allowlist + Open in New Tab)"]
+        end
+
+        Header --> TabBar
+        Hero --> TabReports
+        Hero --> TabAuth
+        TabReports --> ReportViews
+    end
+
+    subgraph Dialogs["Native Modal Dialogs (closedby=any, No role/aria-modal)"]
+        DlgDetail["#detail-dialog (Event Snapshot Preview)"]
+        DlgChapter["#chapter-picker-dialog (Quick Chapter Switch / Clear)"]
+        DlgTool["#mcp-tool-runner-dialog (Schema-Driven Form + Raw JSON Override)"]
+        DlgConfirm["#confirm-action-dialog (Gate Write & Destructive Actions)"]
+    end
+
+    Header -->|"#badge-community"| TabAuth
+    Header -->|"#badge-chapter"| DlgChapter
+    TabPublic -->|"Snapshot button"| DlgDetail
+    TabPublic -->|"Report / Open in Event Reports"| TabReports
+    TabMcp -->|"Run Tool"| DlgTool
+    TabMcp -->|"Write/delete workflow or REST mutation"| DlgConfirm
+    DlgTool -->|"Write/destructive tool"| DlgConfirm
+    TabMcp -->|"Result quick-links"| TabReports
+    ChapterView -->|"Inspect Report"| ReportViews
+```
+
+---
+
 ## 1. Startup Flow: 2-Step OAuth & Chapter Onboarding Gate
 
 When opened in a browser, the dashboard starts with a guided two-step onboarding gate (`#onboarding-gate`) before showing the full workspace:

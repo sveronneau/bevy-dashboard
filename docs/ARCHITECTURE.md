@@ -18,6 +18,92 @@
 
 ## 2. Module Architecture & Directory Breakdown
 
+### End-to-End Application Architecture
+
+```mermaid
+flowchart TD
+    subgraph Client["Browser Static Assets (src/web/public/)"]
+        HTML["index.html & styles.css (Strict CSP, Light/Dark, Forced-Colors)"]
+        AppJS["app.js (State & Workflow Orchestrator)"]
+        ModDom["modules/dom.js (Safe DOM, Fetch, Dialog & Table Helpers)"]
+        ModSvg["modules/svg-charts.js (CSS-Tokenized SVGs & DOMParser Allowlist)"]
+        ModCat["modules/mcp-catalog.js (MCP Scope Map & Access Classifier)"]
+        HTML --> AppJS
+        AppJS --> ModDom
+        AppJS --> ModSvg
+        AppJS --> ModCat
+    end
+
+    subgraph Entrypoints["Server & CLI Entrypoints"]
+        WebSrv["src/web/server.ts (HTTP Server, CSP, CSRF, /api/* Routes)"]
+        CLI["src/cli/index.ts (bevy-manager CLI: auth, public, mcp, report, serve)"]
+    end
+
+    subgraph Shared["Configuration & Contracts"]
+        Config["src/config/config.ts (Precedence, URL/SSRF Guard, RAM sessionid)"]
+        SharedTypes["src/shared/types.ts & src/shared/errors.ts"]
+    end
+
+    subgraph Services["Domain Service Modules (src/)"]
+        PubApi["src/public-api/ (client.ts, normalizer.ts)"]
+        OrgApi["src/organizer-api/client.ts (PII-Free Aggregates & Cohosting)"]
+        McpDisc["src/mcp/discovery.ts (prompt.md, PRM, AS Metadata)"]
+        McpOAuth["src/mcp/oauth.ts (PKCE S256, DCR, Single-Flight Refresh)"]
+        McpStore["src/mcp/token-store.ts (FileTokenStore 0600, MemoryTokenStore)"]
+        McpClient["src/mcp/client.ts (Streamable HTTP, JSON-RPC 2.0, SSE)"]
+        McpWork["src/mcp/workflows.ts (OrganizerWorkflowService, 11 Workflows + Tool Runner)"]
+        RepAgg["src/reporting/aggregator.ts (Event & Chapter Reports, Completeness)"]
+        RepAna["src/reporting/analytics.ts (Velocity, OLS, Forecast Scenarios, Playbook)"]
+        RepFmt["src/reporting/formatters.ts (json, markdown, csv, html)"]
+    end
+
+    subgraph Persist["Local State & Storage"]
+        TabStorage["window.sessionStorage (Public IDs & UI Prefs Only)"]
+        RamCookie["Server Process RAM (organizerSessionId)"]
+        DiskTokens[".bevy-manager/tokens.json (0600 POSIX, Atomic Rename)"]
+    end
+
+    subgraph Upstream["External Bevy Platform"]
+        PubEndpoints["Public GET APIs (/api/chapter/, /api/event/, /speaker/, /agenda/, /cohosted_event/)"]
+        OrgEndpoints["Organizer REST APIs (/api/ticket/, /api/discount/, /api/attendee/, /api/order/, cohosting)"]
+        McpEndpoints["MCP Endpoint (/mcp/community/) & OAuth 2.1 Endpoints"]
+    end
+
+    AppJS --> TabStorage
+    AppJS -->|"JSON / HTML over /api/*"| WebSrv
+    WebSrv --> Config
+    CLI --> Config
+    WebSrv --> PubApi
+    WebSrv --> OrgApi
+    WebSrv --> McpWork
+    WebSrv --> RepAgg
+    WebSrv --> RepFmt
+    CLI --> PubApi
+    CLI --> OrgApi
+    CLI --> McpWork
+    CLI --> RepAgg
+    CLI --> RepFmt
+
+    McpWork --> McpClient
+    McpClient --> McpOAuth
+    McpOAuth --> McpDisc
+    McpOAuth --> McpStore
+    McpStore --> DiskTokens
+    OrgApi --> RamCookie
+
+    RepAgg --> PubApi
+    RepAgg --> OrgApi
+    RepAgg --> McpWork
+    RepAgg --> RepAna
+    RepFmt --> SharedTypes
+
+    PubApi --> PubEndpoints
+    OrgApi --> OrgEndpoints
+    McpDisc --> McpEndpoints
+    McpOAuth --> McpEndpoints
+    McpClient --> McpEndpoints
+```
+
 ```text
 src/
 ├── index.ts                 # Library barrel re-exporting all public modules
