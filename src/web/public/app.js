@@ -1,3 +1,33 @@
+import {
+  createBadgePill,
+  createEl,
+  createKeyValueTable,
+  createKpiCard,
+  createSafeLink,
+  createSvgEl,
+  createTable,
+  fetchJsonApi,
+  fmtCurrency,
+  formatEventDate,
+  isLoopbackPageHost,
+  isSafeHttpUrl,
+  isValidIsoTimestamp,
+  postJsonApi,
+  wireDialogBackdropClose,
+  withBusyAction,
+} from './modules/dom.js';
+import {
+  DESTRUCTIVE_TOOL_PREFIX_RE,
+  WRITE_TOOL_PREFIX_RE,
+  classifyToolAccess,
+} from './modules/mcp-catalog.js';
+import {
+  buildForecastChartSvgNode,
+  createProgressBarSvgNode,
+  createSegmentedTierSvg,
+  renderSafeHtmlReport,
+} from './modules/svg-charts.js';
+
 const statusBanner = document.getElementById('status-banner');
 const errorBanner = document.getElementById('error-banner');
 const badgeCommunity = document.getElementById('badge-community');
@@ -42,11 +72,6 @@ const btnGateSkipPublic = document.getElementById('btn-gate-skip-public');
 const formGateCallback = document.getElementById('form-gate-callback');
 const gateCallbackUrl = document.getElementById('gate-callback-url');
 const formGateConfig = document.getElementById('form-gate-config');
-
-function isLoopbackPageHost() {
-  const h = (window.location.hostname || '').toLowerCase();
-  return h === '127.0.0.1' || h === 'localhost' || h === '[::1]' || h === '::1';
-}
 const gateCommunityUrl = document.getElementById('gate-community-url');
 const gateOauthClientId = document.getElementById('gate-oauth-client-id');
 const gateOrganizerSession = document.getElementById('gate-organizer-session');
@@ -274,54 +299,6 @@ function syncOnboardingGate() {
   setWorkspaceVisible(true);
 }
 
-function isSafeHttpUrl(rawUrl) {
-  if (typeof rawUrl !== 'string' || rawUrl.trim() === '') {
-    return null;
-  }
-  try {
-    const parsed = new URL(rawUrl.trim());
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-      return parsed.toString();
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function createEl(tag, options = {}) {
-  const el = document.createElement(tag);
-  if (options.className) {
-    el.className = options.className;
-  }
-  if (options.text !== undefined) {
-    el.textContent = String(options.text);
-  }
-  if (options.attrs) {
-    for (const [key, val] of Object.entries(options.attrs)) {
-      if (val !== undefined && val !== null) {
-        el.setAttribute(key, String(val));
-      }
-    }
-  }
-  return el;
-}
-
-function createSafeLink(rawUrl, label) {
-  const safeUrl = isSafeHttpUrl(rawUrl);
-  if (!safeUrl) {
-    return createEl('span', { text: label ?? (rawUrl || 'N/A') });
-  }
-  return createEl('a', {
-    text: label ?? safeUrl,
-    attrs: {
-      href: safeUrl,
-      target: '_blank',
-      rel: 'noopener noreferrer',
-    },
-  });
-}
-
 function clearBanners() {
   statusBanner.hidden = true;
   statusBanner.replaceChildren();
@@ -357,90 +334,6 @@ function showError(message) {
   errorBanner.hidden = false;
 }
 
-async function withBusyAction(triggerEl, asyncFn) {
-  if (triggerEl && triggerEl.getAttribute && triggerEl.getAttribute('aria-busy') === 'true') {
-    return;
-  }
-  const prevDisabled = triggerEl ? Boolean(triggerEl.disabled) : false;
-  if (triggerEl) {
-    triggerEl.disabled = true;
-    triggerEl.setAttribute('aria-busy', 'true');
-  }
-  try {
-    return await asyncFn();
-  } finally {
-    if (triggerEl) {
-      triggerEl.disabled = prevDisabled;
-      triggerEl.removeAttribute('aria-busy');
-    }
-  }
-}
-
-function createTable(headers, rows, regionLabel = 'Scrollable data table') {
-  const wrap = createEl('div', {
-    className: 'table-wrap',
-    attrs: {
-      tabindex: '0',
-      role: 'region',
-      'aria-label': regionLabel,
-    },
-  });
-  const table = createEl('table');
-  const thead = createEl('thead');
-  const headRow = createEl('tr');
-  for (const h of headers) {
-    headRow.appendChild(createEl('th', { text: h, attrs: { scope: 'col' } }));
-  }
-  thead.appendChild(headRow);
-  table.appendChild(thead);
-
-  const tbody = createEl('tbody');
-  for (const row of rows) {
-    const tr = createEl('tr');
-    for (const cell of row) {
-      const td = createEl('td');
-      if (cell instanceof Node) {
-        td.appendChild(cell);
-      } else {
-        td.textContent = cell === null || cell === undefined || cell === '' ? 'N/A' : String(cell);
-      }
-      tr.appendChild(td);
-    }
-    tbody.appendChild(tr);
-  }
-  table.appendChild(tbody);
-  wrap.appendChild(table);
-  return wrap;
-}
-
-function createKeyValueTable(entries, regionLabel = 'Details table') {
-  const wrap = createEl('div', {
-    className: 'table-wrap',
-    attrs: {
-      tabindex: '0',
-      role: 'region',
-      'aria-label': regionLabel,
-    },
-  });
-  const table = createEl('table');
-  const tbody = createEl('tbody');
-  for (const [label, value] of entries) {
-    const tr = createEl('tr');
-    tr.appendChild(createEl('th', { text: label, attrs: { scope: 'row' } }));
-    const td = createEl('td');
-    if (value instanceof Node) {
-      td.appendChild(value);
-    } else {
-      td.textContent = value === null || value === undefined || value === '' ? 'N/A' : String(value);
-    }
-    tr.appendChild(td);
-    tbody.appendChild(tr);
-  }
-  table.appendChild(tbody);
-  wrap.appendChild(table);
-  return wrap;
-}
-
 function openDetailDialog(title, contentNodes) {
   detailDialogTitle.textContent = title;
   detailDialogBody.replaceChildren(...contentNodes);
@@ -452,26 +345,6 @@ function openDetailDialog(title, contentNodes) {
 btnDialogClose.addEventListener('click', () => {
   detailDialog.close();
 });
-
-function wireDialogBackdropClose(dialogEl) {
-  if (!dialogEl || 'closedBy' in HTMLDialogElement.prototype) {
-    return;
-  }
-  const isOutsideDialog = (e) => {
-    const r = dialogEl.getBoundingClientRect();
-    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-  };
-  let pressedOutside = false;
-  dialogEl.addEventListener('pointerdown', (e) => {
-    pressedOutside = isOutsideDialog(e);
-  });
-  dialogEl.addEventListener('pointerup', (e) => {
-    if (pressedOutside && isOutsideDialog(e)) {
-      dialogEl.close();
-    }
-    pressedOutside = false;
-  });
-}
 
 const mcpToolRunnerDialog = document.getElementById('mcp-tool-runner-dialog');
 const mcpToolRunnerTitle = document.getElementById('mcp-tool-runner-title');
@@ -663,31 +536,6 @@ for (let i = 0; i < tabButtons.length; i += 1) {
 
 restoreTabFromHash();
 window.addEventListener('hashchange', restoreTabFromHash);
-
-async function fetchJsonApi(url, options = {}) {
-  const res = await fetch(url, options);
-  const contentType = (res.headers.get('content-type') || '').toLowerCase();
-  const payload = contentType.includes('application/json') ? await res.json() : await res.text();
-  if (!res.ok) {
-    const message =
-      payload && typeof payload === 'object' && payload.error && payload.error.message
-        ? `[${payload.error.code || res.status}] ${payload.error.message}`
-        : `Request failed with HTTP ${res.status}`;
-    throw new Error(message);
-  }
-  return payload;
-}
-
-async function postJsonApi(url, bodyObj = {}) {
-  return fetchJsonApi(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify(bodyObj),
-  });
-}
 
 // Connection & Auth Status + Ad-hoc Config
 const authStatusSummary = document.getElementById('auth-status-summary');
@@ -2424,15 +2272,6 @@ function showMcpResult(title, payload, workflowType = 'generic') {
   }
 }
 
-function isValidIsoTimestamp(raw) {
-  if (!raw || typeof raw !== 'string') return false;
-  const trimmed = raw.trim();
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(trimmed)) {
-    return false;
-  }
-  return !Number.isNaN(Date.parse(trimmed));
-}
-
 const draftStartInput = document.getElementById('draft-start');
 const draftEndInput = document.getElementById('draft-end');
 const draftStartPicker = document.getElementById('draft-start-picker');
@@ -2469,118 +2308,6 @@ if (btnDraftFillNextWeek && draftStartInput) {
   });
 }
 
-const MCP_TOOL_SCOPES = {
-  add_reaction: ['forum:write'],
-  add_upvote: ['forum:write'],
-  apply_tag: ['forum:write'],
-  archive_tag: ['event:write', 'forum:write'],
-  checkin_attendee: ['attendee:write'],
-  create_category: ['forum:write'],
-  create_event: ['event:write'],
-  create_forum_comment: ['forum:write'],
-  create_forum_post: ['forum:write'],
-  create_newsletter: ['newsletter:write'],
-  create_tag: ['event:write', 'forum:write'],
-  delete_category: ['forum:write'],
-  delete_forum_comment: ['forum:write'],
-  delete_forum_post: ['forum:write'],
-  delete_newsletter: ['newsletter:write'],
-  delete_tag: ['event:write', 'forum:write'],
-  discard_homepage_draft: ['admin:write'],
-  fetch: ['chapter:read', 'event:read', 'forum:read'],
-  filter_discussions_by_tag: ['forum:read'],
-  flag_content: ['forum:write'],
-  follow_discussion: ['forum:follow'],
-  follow_tag: ['forum:follow'],
-  get_analytics_dashboard: ['analytics:read'],
-  get_categories: ['forum:read'],
-  get_chapter_members: ['chapter:read'],
-  get_chapter_team: ['chapter:read'],
-  get_chapters: ['chapter:read'],
-  get_discussion_follow_state: ['forum:read'],
-  get_event_attendees: ['attendee:read'],
-  get_event_recordings: ['recording:read'],
-  get_event_transcripts: ['recording:read'],
-  get_events: ['event:read'],
-  get_feature_flag_targeting: ['admin:read'],
-  get_feature_flags: ['admin:read'],
-  get_flagged_content: ['forum:moderate', 'forum:read'],
-  get_forum_comments: ['forum:read'],
-  get_forum_discussions: ['forum:read'],
-  get_forum_moderation_counts: ['forum:moderate', 'forum:read'],
-  get_homepage: ['admin:read'],
-  get_leaderboard: ['gamification:read'],
-  get_my_chapters: ['user:read'],
-  get_newsletter_audiences: ['newsletter:read'],
-  get_newsletters: ['newsletter:read'],
-  get_reactions: ['forum:read'],
-  get_settings: ['admin:read'],
-  get_style_settings: ['admin:read'],
-  get_tags: ['forum:read'],
-  list_analytics_dashboards: ['analytics:read'],
-  list_settings: ['admin:read'],
-  list_taxonomy_tags: ['event:read', 'forum:read'],
-  lock_discussion: ['forum:moderate', 'forum:write'],
-  mark_as_answer: ['forum:write'],
-  merge_discussions: ['forum:moderate'],
-  move_reply: ['forum:moderate'],
-  pin_reply: ['forum:moderate'],
-  publish_homepage: ['admin:write'],
-  read_event_transcript: ['recording:read'],
-  read_forum_discussion: ['forum:read'],
-  read_newsletter: ['newsletter:read'],
-  remove_reaction: ['forum:write'],
-  remove_tag: ['forum:write'],
-  remove_upvote: ['forum:write'],
-  reset_feature_flag: ['admin:write'],
-  resolve_flag: ['forum:moderate'],
-  search: ['chapter:read', 'event:read'],
-  search_events: ['event:read'],
-  search_members: ['admin:read'],
-  semantic_search: ['ai:read'],
-  set_feature_flag: ['admin:write'],
-  set_feature_flag_targeting: ['admin:write'],
-  set_setting: ['admin:read', 'admin:write'],
-  set_style_settings: ['admin:write'],
-  unarchive_tag: ['event:write', 'forum:write'],
-  unfollow_discussion: ['forum:follow'],
-  unfollow_tag: ['forum:follow'],
-  unlock_discussion: ['forum:moderate', 'forum:write'],
-  unpin_reply: ['forum:moderate'],
-  update_category: ['forum:write'],
-  update_event: ['event:write'],
-  update_forum_comment: ['forum:write'],
-  update_forum_post: ['forum:write'],
-  update_homepage_draft: ['admin:write'],
-  update_newsletter: ['newsletter:write'],
-  update_tag: ['event:write', 'forum:write'],
-  upload_style_image: ['admin:write'],
-};
-
-const DESTRUCTIVE_TOOL_PREFIX_RE = /^(delete_|discard_|reset_|publish_|merge_|archive_|unarchive_|resolve_|lock_|unlock_|set_feature_flag|set_style_settings|set_setting)/i;
-const WRITE_TOOL_PREFIX_RE = /^(create_|update_|checkin_|add_|remove_|apply_|flag_|follow_|unfollow_|mark_|move_|pin_|unpin_|upload_)/i;
-
-function classifyToolAccess(tool) {
-  const scopes = MCP_TOOL_SCOPES[tool.name] || [];
-  const desc = String(tool.description || '');
-  const isStaffOnly = /bevy staff only/i.test(desc) || scopes.some((s) => s.startsWith('admin:'));
-  const granted = new Set((latestHealth && Array.isArray(latestHealth.grantedScopes)) ? latestHealth.grantedScopes : []);
-  if (isStaffOnly) {
-    return { status: 'staff-only', label: 'Staff-Only', badgeClass: 'badge badge-warn', scopes };
-  }
-  if (granted.size > 0 && scopes.length > 0) {
-    const missing = scopes.filter((s) => !granted.has(s));
-    if (missing.length > 0) {
-      return { status: 'missing-scope', label: `Missing: ${missing.join(', ')}`, badgeClass: 'badge badge-err', scopes };
-    }
-    return { status: 'ready', label: 'Ready', badgeClass: 'badge badge-ok', scopes };
-  }
-  if (scopes.length > 0) {
-    return { status: 'unknown', label: scopes.join(', '), badgeClass: 'badge badge-neutral', scopes };
-  }
-  return { status: 'ready', label: 'Available', badgeClass: 'badge badge-ok', scopes: [] };
-}
-
 let discoveredMcpTools = [];
 let activeRunnerTool = null;
 let activeRunnerGetters = [];
@@ -2594,7 +2321,7 @@ function openMcpToolRunner(tool) {
   setGateBanner(mcpToolRunnerError, '');
   if (mcpToolRunnerRawJson) mcpToolRunnerRawJson.value = '';
 
-  const access = classifyToolAccess(tool);
+  const access = classifyToolAccess(tool, latestHealth?.grantedScopes);
   const metaNodes = [createEl('span', { className: access.badgeClass, text: access.label })];
   if (DESTRUCTIVE_TOOL_PREFIX_RE.test(tool.name)) {
     metaNodes.push(createEl('span', { className: 'badge badge-err', text: 'Confirmation Required' }));
@@ -2824,7 +2551,7 @@ function renderDiscoveredTools(filterQuery = '') {
       createTable(
         ['Tool Name', 'Description', 'Scope / Status', 'Action'],
         filtered.map((t) => {
-          const access = classifyToolAccess(t);
+          const access = classifyToolAccess(t, latestHealth?.grantedScopes);
           const runBtn = createEl('button', {
             className: 'btn btn-secondary btn-small',
             text: 'Run Tool',
@@ -3423,19 +3150,6 @@ if (btnReportClearSelection) {
   });
 }
 
-function formatEventDate(rawDate) {
-  if (typeof rawDate !== 'string' || rawDate.trim() === '') {
-    return 'N/A';
-  }
-  const trimmed = rawDate.trim();
-  const match = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
-  const label = match ? match[1] : trimmed;
-  return createEl('span', {
-    text: label,
-    attrs: { title: trimmed },
-  });
-}
-
 function syncReportScopeUi() {
   const isChapter = reportScopeSelect.value === 'chapter';
   reportEventFinder.hidden = isChapter;
@@ -3653,272 +3367,6 @@ function buildReportUrl(download = false) {
     qs.set('download', 'true');
   }
   return { url: `${base}?${qs.toString()}`, scope, format, target };
-}
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function createSvgEl(tag, attrs = {}) {
-  const el = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v !== undefined && v !== null) {
-      el.setAttribute(k, String(v));
-    }
-  }
-  return el;
-}
-
-function fmtCurrency(amount, currency) {
-  if (amount === null || amount === undefined || !Number.isFinite(Number(amount))) {
-    return 'N/A';
-  }
-  const cur = currency || 'USD';
-  return `${Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
-}
-
-function createBadgePill(text, variant = 'neutral') {
-  const variantClass = variant === 'neutral' ? 'badge-pill' : `badge-pill badge-pill-${variant}`;
-  return createEl('span', { className: variantClass, text });
-}
-
-function createKpiCard(label, value, subText) {
-  const card = createEl('div', { className: 'kpi-card' });
-  card.appendChild(createEl('p', { className: 'kpi-label', text: label }));
-  card.appendChild(createEl('p', { className: 'kpi-value', text: value }));
-  if (subText) {
-    card.appendChild(createEl('p', { className: 'kpi-sub', text: subText }));
-  }
-  return card;
-}
-
-function createProgressBarSvgNode(pct, fillClass, ariaLabel) {
-  const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
-  const svg = createSvgEl('svg', {
-    viewBox: '0 0 180 12',
-    width: 180,
-    height: 12,
-    role: 'img',
-    'aria-label': ariaLabel,
-  });
-  svg.appendChild(
-    createSvgEl('rect', {
-      x: 0,
-      y: 0,
-      width: 180,
-      height: 12,
-      rx: 4,
-      class: 'svg-track',
-    }),
-  );
-  svg.appendChild(
-    createSvgEl('rect', {
-      x: 0,
-      y: 0,
-      width: Math.round((clamped / 100) * 180),
-      height: 12,
-      rx: 4,
-      class: fillClass,
-    }),
-  );
-  return svg;
-}
-
-function createSegmentedTierSvg(tier) {
-  const total = Math.max(1, Number(tier.sold) || 0);
-  const fullW = Math.round(((tier.fullPriceSold || 0) / total) * 200);
-  const discW = Math.round(((tier.discountedSold || 0) / total) * 200);
-  const compW = Math.max(0, 200 - fullW - discW);
-  const svg = createSvgEl('svg', {
-    viewBox: '0 0 200 12',
-    width: 200,
-    height: 12,
-    role: 'img',
-    'aria-label': `${tier.title} ticket mix: ${tier.fullPriceSold} full, ${tier.discountedSold} discounted, ${tier.compSold} comp`,
-  });
-  if ((tier.sold || 0) === 0) {
-    svg.appendChild(createSvgEl('rect', { x: 0, y: 0, width: 200, height: 12, rx: 4, class: 'svg-track' }));
-    return svg;
-  }
-  let cursor = 0;
-  if (fullW > 0) {
-    svg.appendChild(createSvgEl('rect', { x: cursor, y: 0, width: fullW, height: 12, class: 'svg-fill-info' }));
-    cursor += fullW;
-  }
-  if (discW > 0) {
-    svg.appendChild(createSvgEl('rect', { x: cursor, y: 0, width: discW, height: 12, class: 'svg-fill-ok' }));
-    cursor += discW;
-  }
-  if (compW > 0) {
-    svg.appendChild(createSvgEl('rect', { x: cursor, y: 0, width: compW, height: 12, class: 'svg-fill-muted' }));
-  }
-  return svg;
-}
-
-function buildForecastChartSvgNode(report, simState) {
-  const f = report.forecast;
-  const t = report.ticketing;
-  const width = 760;
-  const height = 250;
-  const padL = 52;
-  const padR = 24;
-  const padT = 24;
-  const padB = 34;
-  const plotW = width - padL - padR;
-  const plotH = height - padT - padB;
-
-  const history = f?.dailyHistory || [];
-  const milestones = f?.weeklyMilestones || [];
-  const activeSold = t ? t.activeSold : (report.attendance.registeredCount ?? 0);
-  const baseCap = t?.totalCapacity ?? report.attendance.capacity ?? 0;
-  const simCap = baseCap > 0 ? Math.max(0, baseCap + (simState?.extraSeats || 0)) : 0;
-  const maxScenario = (f?.scenarios || []).reduce((m, s) => Math.max(m, s.projectedTickets), 0);
-  const simFinalTickets = simState?.simPoints?.length
-    ? simState.simPoints[simState.simPoints.length - 1]
-    : 0;
-  const maxVal = Math.max(10, activeSold, baseCap, simCap, maxScenario, simFinalTickets);
-  const yMax = Math.ceil(maxVal * 1.12);
-
-  const totalSteps = Math.max(2, history.length + Math.max(milestones.length, 1));
-  const xForIdx = (idx) => Math.round(padL + (idx / Math.max(1, totalSteps - 1)) * plotW);
-  const yForVal = (val) => Math.round(padT + plotH - (Math.max(0, val) / yMax) * plotH);
-
-  const svg = createSvgEl('svg', {
-    viewBox: `0 0 ${width} ${height}`,
-    role: 'img',
-    'aria-label': 'Interactive cumulative registrations and forecast trajectory chart',
-  });
-
-  for (let i = 0; i <= 4; i += 1) {
-    const val = Math.round((yMax * i) / 4);
-    const y = yForVal(val);
-    svg.appendChild(
-      createSvgEl('line', {
-        x1: padL,
-        y1: y,
-        x2: width - padR,
-        y2: y,
-        class: 'svg-gridline',
-      }),
-    );
-    const labelText = createSvgEl('text', {
-      x: padL - 8,
-      y: y + 4,
-      'text-anchor': 'end',
-      'font-size': 11,
-      class: 'svg-axis-label',
-    });
-    labelText.textContent = String(val);
-    svg.appendChild(labelText);
-  }
-
-  if (simCap > 0) {
-    const capY = yForVal(simCap);
-    svg.appendChild(
-      createSvgEl('line', {
-        x1: padL,
-        y1: capY,
-        x2: width - padR,
-        y2: capY,
-        class: 'svg-series-cap',
-      }),
-    );
-    const capText = createSvgEl('text', {
-      x: width - padR,
-      y: Math.max(13, capY - 5),
-      'text-anchor': 'end',
-      'font-size': 11,
-      class: 'svg-series-cap-label',
-    });
-    capText.textContent = simState && simState.extraSeats !== 0
-      ? `Simulated Capacity: ${simCap}`
-      : `Venue Capacity: ${simCap}`;
-    svg.appendChild(capText);
-  }
-
-  const histAnchorIdx = Math.max(0, history.length - 1);
-  if (history.length > 0) {
-    const pts = history.map((pt, idx) => `${xForIdx(idx)},${yForVal(pt.cumulative)}`).join(' ');
-    svg.appendChild(
-      createSvgEl('polyline', {
-        points: pts,
-        class: 'svg-series-history',
-      }),
-    );
-    svg.appendChild(
-      createSvgEl('circle', {
-        cx: xForIdx(histAnchorIdx),
-        cy: yForVal(history[history.length - 1].cumulative),
-        r: 4,
-        class: 'svg-series-history-dot',
-      }),
-    );
-  }
-
-  const anchorYVal = history.length > 0 ? history[history.length - 1].cumulative : activeSold;
-  const anchorCoord = `${xForIdx(histAnchorIdx)},${yForVal(anchorYVal)}`;
-
-  if (milestones.length > 0) {
-    const buildPts = (getter) =>
-      [
-        anchorCoord,
-        ...milestones.map((m, i) => `${xForIdx(histAnchorIdx + 1 + i)},${yForVal(getter(m))}`),
-      ].join(' ');
-    svg.appendChild(
-      createSvgEl('polyline', {
-        points: buildPts((m) => m.conservativeTickets),
-        class: 'svg-series-conservative',
-      }),
-    );
-    svg.appendChild(
-      createSvgEl('polyline', {
-        points: buildPts((m) => m.expectedTickets),
-        class: 'svg-series-expected',
-      }),
-    );
-    svg.appendChild(
-      createSvgEl('polyline', {
-        points: buildPts((m) => m.optimisticTickets),
-        class: 'svg-series-optimistic',
-      }),
-    );
-  }
-
-  if (simState && Array.isArray(simState.simPoints) && simState.simPoints.length > 0) {
-    const simPts = [
-      anchorCoord,
-      ...simState.simPoints.map((val, i) => `${xForIdx(histAnchorIdx + 1 + i)},${yForVal(val)}`),
-    ].join(' ');
-    svg.appendChild(
-      createSvgEl('polyline', {
-        points: simPts,
-        class: 'svg-series-sim',
-      }),
-    );
-  }
-
-  const startLbl = createSvgEl('text', {
-    x: padL,
-    y: height - 8,
-    'text-anchor': 'start',
-    'font-size': 11,
-    class: 'svg-axis-label',
-  });
-  startLbl.textContent = history[0]?.date || f?.asOfDate || '';
-  svg.appendChild(startLbl);
-
-  const endLbl = createSvgEl('text', {
-    x: width - padR,
-    y: height - 8,
-    'text-anchor': 'end',
-    'font-size': 11,
-    class: 'svg-axis-label',
-  });
-  endLbl.textContent =
-    milestones.length > 0
-      ? milestones[milestones.length - 1].date
-      : f?.eventDate || f?.asOfDate || '';
-  svg.appendChild(endLbl);
-
-  return svg;
 }
 
 function createNestedReportTabs(tabsSpec) {
@@ -4890,238 +4338,6 @@ function renderJsonChapterReport(report) {
   }
 
   return nodes;
-}
-
-const SAFE_HTML_REPORT_TAGS = new Set([
-  'H1',
-  'H2',
-  'H3',
-  'H4',
-  'P',
-  'UL',
-  'OL',
-  'LI',
-  'TABLE',
-  'THEAD',
-  'TBODY',
-  'TR',
-  'TH',
-  'TD',
-  'DIV',
-  'SECTION',
-  'ARTICLE',
-  'DETAILS',
-  'SUMMARY',
-  'SPAN',
-  'STRONG',
-  'EM',
-  'CODE',
-  'A',
-]);
-
-const SAFE_SVG_REPORT_TAGS = new Set([
-  'SVG',
-  'RECT',
-  'LINE',
-  'POLYLINE',
-  'PATH',
-  'CIRCLE',
-  'TEXT',
-  'G',
-]);
-
-const SAFE_SVG_ATTRS = new Set([
-  'viewBox',
-  'width',
-  'height',
-  'x',
-  'y',
-  'x1',
-  'y1',
-  'x2',
-  'y2',
-  'cx',
-  'cy',
-  'r',
-  'rx',
-  'ry',
-  'd',
-  'points',
-  'fill',
-  'stroke',
-  'stroke-width',
-  'stroke-dasharray',
-  'text-anchor',
-  'font-size',
-  'opacity',
-  'role',
-  'aria-label',
-  'class',
-]);
-
-const SAFE_SVG_CLASSES = new Set([
-  'svg-track',
-  'svg-gridline',
-  'svg-axis-label',
-  'svg-series-cap',
-  'svg-series-cap-label',
-  'svg-series-history',
-  'svg-series-history-dot',
-  'svg-series-conservative',
-  'svg-series-expected',
-  'svg-series-optimistic',
-  'svg-series-sim',
-  'svg-fill-info',
-  'svg-fill-ok',
-  'svg-fill-warn',
-  'svg-fill-err',
-  'svg-fill-muted',
-]);
-
-const SAFE_HTML_REPORT_CLASSES = new Set([
-  'meta',
-  'warnings',
-  'kpi-grid',
-  'kpi-card',
-  'kpi-label',
-  'kpi-value',
-  'kpi-sub',
-  'chart-box',
-  'playbook-grid',
-  'playbook-card',
-  'priority-critical',
-  'priority-high',
-  'priority-medium',
-  'priority-info',
-  'badge-pill',
-]);
-
-function cloneSafeReportNode(node) {
-  if (node.nodeType === Node.TEXT_NODE) {
-    return document.createTextNode(node.textContent || '');
-  }
-  if (node.nodeType !== Node.ELEMENT_NODE) {
-    return null;
-  }
-  const tagName = node.tagName.toUpperCase();
-
-  if (SAFE_SVG_REPORT_TAGS.has(tagName)) {
-    const svgOut = document.createElementNS(SVG_NS, tagName === 'SVG' ? 'svg' : tagName.toLowerCase());
-    for (const attr of node.attributes) {
-      if (attr.name === 'class') {
-        const safeCls = attr.value
-          .split(/\s+/)
-          .filter((c) => SAFE_SVG_CLASSES.has(c));
-        if (safeCls.length > 0) {
-          svgOut.setAttribute('class', safeCls.join(' '));
-        }
-      } else if (SAFE_SVG_ATTRS.has(attr.name)) {
-        svgOut.setAttribute(attr.name, attr.value);
-      }
-    }
-    for (const child of node.childNodes) {
-      if (child.nodeType === Node.TEXT_NODE) {
-        if (tagName === 'TEXT') {
-          svgOut.appendChild(document.createTextNode(child.textContent || ''));
-        }
-      } else if (child.nodeType === Node.ELEMENT_NODE) {
-        const safeSvgChild = cloneSafeReportNode(child);
-        if (
-          safeSvgChild &&
-          safeSvgChild.nodeType === Node.ELEMENT_NODE &&
-          SAFE_SVG_REPORT_TAGS.has(safeSvgChild.tagName.toUpperCase())
-        ) {
-          svgOut.appendChild(safeSvgChild);
-        }
-      }
-    }
-    return svgOut;
-  }
-
-  if (!SAFE_HTML_REPORT_TAGS.has(tagName)) {
-    return null;
-  }
-
-  const outEl = document.createElement(tagName.toLowerCase());
-  if (tagName === 'TH') {
-    const scope = node.getAttribute('scope');
-    if (scope === 'col' || scope === 'row') {
-      outEl.setAttribute('scope', scope);
-    }
-  }
-  if (tagName === 'P' || tagName === 'DIV' || tagName === 'SPAN' || tagName === 'SECTION') {
-    const cls = (node.getAttribute('class') || '')
-      .split(/\s+/)
-      .filter((c) => SAFE_HTML_REPORT_CLASSES.has(c));
-    if (cls.length > 0) {
-      outEl.className = cls.join(' ');
-    }
-  }
-  if (tagName === 'A') {
-    const safeHref = isSafeHttpUrl(node.getAttribute('href'));
-    if (!safeHref) {
-      const span = document.createElement('span');
-      span.textContent = node.textContent || '';
-      return span;
-    }
-    outEl.setAttribute('href', safeHref);
-    outEl.setAttribute('target', '_blank');
-    outEl.setAttribute('rel', 'noopener noreferrer');
-  }
-
-  for (const child of node.childNodes) {
-    const safeChild = cloneSafeReportNode(child);
-    if (safeChild) {
-      outEl.appendChild(safeChild);
-    }
-  }
-
-  if (tagName === 'TABLE') {
-    const wrap = createEl('div', {
-      className: 'table-wrap',
-      attrs: {
-        tabindex: '0',
-        role: 'region',
-        'aria-label': 'Scrollable report table',
-      },
-    });
-    wrap.appendChild(outEl);
-    return wrap;
-  }
-  return outEl;
-}
-
-function renderSafeHtmlReport(htmlText, reportUrl) {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(htmlText, 'text/html');
-
-  const toolbar = createEl('div', { className: 'html-report-toolbar' });
-  toolbar.appendChild(
-    createEl('span', { className: 'muted', text: 'Rendered HTML report preview' }),
-  );
-  if (typeof reportUrl === 'string' && reportUrl.startsWith('/api/reports/')) {
-    toolbar.appendChild(
-      createEl('a', {
-        className: 'btn btn-secondary btn-small',
-        text: 'Open in New Tab',
-        attrs: {
-          href: reportUrl,
-          target: '_blank',
-          rel: 'noopener noreferrer',
-        },
-      }),
-    );
-  }
-
-  const preview = createEl('div', { className: 'html-report-preview' });
-  for (const child of doc.body.childNodes) {
-    const safeChild = cloneSafeReportNode(child);
-    if (safeChild) {
-      preview.appendChild(safeChild);
-    }
-  }
-
-  return [toolbar, preview];
 }
 
 const formReports = document.getElementById('form-reports');

@@ -1,6 +1,6 @@
 # Bevy Community Manager — Web Organizer Dashboard Guide
 
-> Complete user and engineering guide for the Web Organizer Dashboard (`src/web/public/index.html`, `src/web/public/styles.css`, `src/web/public/app.js`) served by `bevy-manager serve`.
+> Complete user and engineering guide for the Web Organizer Dashboard (`src/web/public/index.html`, `src/web/public/styles.css`, `src/web/public/app.js`, and `src/web/public/modules/{dom,svg-charts,mcp-catalog}.js`) served by `bevy-manager serve`.
 
 ---
 
@@ -185,7 +185,7 @@ Every UI change is gated by `npm run lint` (`scripts/lint.mjs`) and `src/web/ser
    - `default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`
    - Zero inline `<script>` or `<style>` tags in `index.html`; zero `style="..."` attributes.
 2. **Zero Unsafe DOM Sinks (`scripts/lint.mjs`)**:
-   - `app.js` must **never** contain `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, or `setAttribute('style', ...)`. All DOM construction uses `createElement` / `createElementNS`, `textContent`, `replaceChildren`, and `DOMParser` allowlist cloning.
+   - All `src/web/public/**/*.js` modules must **never** contain `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `setAttribute('style', ...)`, or `.style.*` mutations. All DOM construction uses `createElement` / `createElementNS`, `textContent`, `replaceChildren`, and `DOMParser` allowlist cloning (`src/web/public/modules/svg-charts.js`).
 3. **Mandatory MWG Checks (`scripts/lint.mjs`)**:
    - `index.html` must include `<meta name="color-scheme" content="light dark">` and `<meta name="text-scale" content="scale">`.
    - `index.html` must **not** declare `role="dialog"` or `aria-modal` on native `<dialog>`.

@@ -38,24 +38,28 @@ async function collectFiles(dir, predicate) {
 
 async function checkWebAssets() {
   const publicDir = path.join(rootDir, 'src', 'web', 'public');
-  const appJsPath = path.join(publicDir, 'app.js');
   const indexHtmlPath = path.join(publicDir, 'index.html');
   const stylesCssPath = path.join(publicDir, 'styles.css');
+  const jsAssetPaths = await collectFiles(publicDir, (p) => p.endsWith('.js'));
 
-  const [appJs, indexHtml, stylesCss] = await Promise.all([
-    readFile(appJsPath, 'utf8'),
+  const [indexHtml, stylesCss, ...jsContents] = await Promise.all([
     readFile(indexHtmlPath, 'utf8'),
     readFile(stylesCssPath, 'utf8'),
+    ...jsAssetPaths.map((p) => readFile(p, 'utf8')),
   ]);
 
-  if (/\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/.test(appJs)) {
-    throw new Error('Unsafe DOM sink detected in src/web/public/app.js');
-  }
-  if (/setAttribute\(\s*['"]style['"]/.test(appJs)) {
-    throw new Error('Inline style attribute mutation detected in src/web/public/app.js');
-  }
-  if (/\.style\.[a-zA-Z_$]/.test(appJs)) {
-    throw new Error('Inline .style.* mutation detected in src/web/public/app.js');
+  for (let i = 0; i < jsAssetPaths.length; i += 1) {
+    const rel = path.relative(rootDir, jsAssetPaths[i]);
+    const code = jsContents[i];
+    if (/\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/.test(code)) {
+      throw new Error(`Unsafe DOM sink detected in ${rel}`);
+    }
+    if (/setAttribute\(\s*['"]style['"]/.test(code)) {
+      throw new Error(`Inline style attribute mutation detected in ${rel}`);
+    }
+    if (/\.style\.[a-zA-Z_$]/.test(code)) {
+      throw new Error(`Inline .style.* mutation detected in ${rel}`);
+    }
   }
 
   if (!indexHtml.includes('<meta name="color-scheme" content="light dark">')) {
@@ -120,11 +124,14 @@ async function main() {
   const tscBin = path.join(rootDir, 'node_modules', 'typescript', 'bin', 'tsc');
   runNodeScript([tscBin, '--noEmit', '-p', 'tsconfig.json'], 'TypeScript strict lint');
 
-  // 2. Node syntax checks on browser JS and tooling scripts
+  // 2. Node syntax checks on browser JS modules and tooling scripts
+  const publicJsFiles = await collectFiles(path.join(rootDir, 'src', 'web', 'public'), (p) =>
+    p.endsWith('.js'),
+  );
   const scriptsFiles = await collectFiles(path.join(rootDir, 'scripts'), (p) =>
     p.endsWith('.mjs'),
   );
-  const jsFiles = [path.join(rootDir, 'src', 'web', 'public', 'app.js'), ...scriptsFiles];
+  const jsFiles = [...publicJsFiles, ...scriptsFiles];
   for (const filePath of jsFiles) {
     runNodeScript(['--check', filePath], `JS syntax check (${path.relative(rootDir, filePath)})`);
   }

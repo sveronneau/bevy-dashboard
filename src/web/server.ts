@@ -811,6 +811,16 @@ export function createWebServer(
         await serveStaticFile(res, 'app.js', 'application/javascript; charset=utf-8');
         return;
       }
+      const allowedModules = new Map<string, string>([
+        ['/modules/dom.js', 'modules/dom.js'],
+        ['/modules/svg-charts.js', 'modules/svg-charts.js'],
+        ['/modules/mcp-catalog.js', 'modules/mcp-catalog.js'],
+      ]);
+      const moduleRelPath = allowedModules.get(pathname);
+      if (method === 'GET' && moduleRelPath) {
+        await serveStaticFile(res, moduleRelPath, 'application/javascript; charset=utf-8');
+        return;
+      }
       if (method === 'GET' && pathname === '/favicon.ico') {
         setSecurityHeaders(res, false);
         res.writeHead(204);

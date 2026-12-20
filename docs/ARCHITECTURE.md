@@ -49,11 +49,18 @@ src/
     └── public/
         ├── index.html       # Strict-CSP dashboard markup (4 workspace tabs + native <dialog>)
         ├── styles.css       # Google/GDG-inspired design system, light/dark, forced-colors, MWG rules
-        └── app.js           # Client state, DOM-safe rendering, What-If simulator, DOMParser HTML sanitizer
+        ├── app.js           # Client state & workflow orchestrator importing pure ES modules
+        └── modules/
+            ├── dom.js       # Safe DOM/URL/fetch/table/dialog primitives
+            ├── svg-charts.js # CSS-tokenized SVG charts & DOMParser HTML allowlist sanitizer
+            └── mcp-catalog.js # Live GDG MCP tool scope map & access classifier
 scripts/
-├── lint.mjs                 # Strict tsc --noEmit, node --check, web CSP/MWG checks, repo hygiene scan
+├── lint.mjs                 # Strict tsc --noEmit, recursive JS syntax, web CSP/MWG & hygiene scan
 ├── build-assets.mjs         # Copies src/web/public/* to dist/src/web/public/ during npm run build
-└── run-tests.mjs            # Discovers and executes compiled dist/test/**/*.test.js via node --test
+├── run-tests.mjs            # Discovers and executes compiled dist/test/**/*.test.js via node --test
+└── e2e-browser.mjs          # Headless Chromium E2E test suite (zero external network/credentials)
+.github/workflows/
+└── ci.yml                   # GitHub Actions CI: lint, typecheck, tests, MWG scan & headless E2E
 ```
 
 ### Module Responsibilities
@@ -268,7 +275,7 @@ Every HTTP response from `createWebServer()` includes base hardening headers via
 - `Permissions-Policy: camera=(), geolocation=(), microphone=()`
 
 Route-specific framing and CSP headers:
-- **Dashboard static assets (`/`, `/index.html`, `/styles.css`, `/app.js`) and `/api/auth/callback` HTML**:
+- **Dashboard static assets (`/`, `/index.html`, `/styles.css`, `/app.js`, `/modules/*.js`) and `/api/auth/callback` HTML**:
   - `X-Frame-Options: DENY`
   - `Content-Security-Policy` (`STRICT_CSP_HEADER`):
     ```text
@@ -304,13 +311,14 @@ Every mutating `POST` route (`/api/config`, `/api/config/reset`, `/api/auth/logi
 |---|---|---|
 | `GET /`, `GET /index.html` | `200 text/html; charset=utf-8` | Serves dashboard HTML with `STRICT_CSP_HEADER` and `Cache-Control: no-cache`. |
 | `GET /styles.css` | `200 text/css; charset=utf-8` | Serves dashboard stylesheet with `STRICT_CSP_HEADER`. |
-| `GET /app.js` | `200 application/javascript; charset=utf-8` | Serves ES module client script with `STRICT_CSP_HEADER`. |
+| `GET /app.js` | `200 application/javascript; charset=utf-8` | Serves ES module client entrypoint with `STRICT_CSP_HEADER`. |
+| `GET /modules/dom.js`, `/modules/svg-charts.js`, `/modules/mcp-catalog.js` | `200 application/javascript; charset=utf-8` | Serves allowlisted browser ES modules (`nosniff`, zero path traversal). |
+| `GET /favicon.ico` | `204 No Content` | Prevents load-time console 404 requests. |
 
 #### Health & Runtime Configuration
 
 | Method & Path | Request Body / Query | Response (`200 OK`) | Error Cases |
 |---|---|---|---|
-| `GET /favicon.ico` | `204 No Content` | Prevents load-time console 404 requests. |
 | `GET /api/health` | — | `{ ok: true, configured, communityUrl, mcpEndpoint, authenticated, hasOrganizerSession, grantedScopes, redirectUri }` | Works even when `communityUrl` is unconfigured (`configured: false`). |
 | `GET /api/config` | — | Sanitized `AppConfig` (`hasOrganizerSession` boolean; excludes `organizerSessionId` and OAuth tokens). | — |
 | `POST /api/config` | JSON `RuntimeConfigPatch` (`communityUrl`, `mcpEndpoint`, `agentSetupUrl`, `oauthClientId`, `oauthRedirectUri`, `oauthScopes`, `organizerSessionId`, `requestTimeoutMs`, `publicMaxPages`, `allowInsecureHttp`) | `{ ok: true, config, health }` — rebuilds server runtime clients and clears pending OAuth logins. | `400 CONFIG_INVALID`, `403 CSRF_*`, `413 PAYLOAD_TOO_LARGE`, `415 UNSUPPORTED_MEDIA_TYPE`. |
@@ -399,7 +407,8 @@ All API errors serialize as `{ "error": { "code": "<CODE>", "message": "<MESSAGE
 
 ## 6. Build, Lint & Verification Pipeline
 
-- `npm run lint` (`scripts/lint.mjs`): Runs strict `tsc --noEmit -p tsconfig.json`, `node --check` on `src/web/public/app.js` and `scripts/*.mjs`, Web CSP/MWG static checks on `src/web/public/*`, and a repository hygiene scan rejecting personal user paths, GitHub tokens, and Gemini API keys.
+- `npm run lint` (`scripts/lint.mjs`): Runs strict `tsc --noEmit -p tsconfig.json`, recursive `node --check` on `src/web/public/**/*.js` and `scripts/*.mjs`, Web CSP/MWG static checks (including `.style.*` and `.banner[hidden]`), and a repository hygiene scan (including `docs/` and `AGENTS.md`) rejecting personal user paths, GitHub tokens, and Gemini API keys.
 - `npm run typecheck`: Runs `tsc --noEmit`.
-- `npm run build`: Compiles TypeScript to `dist/` and runs `postbuild` (`scripts/build-assets.mjs`), copying `src/web/public/*` into `dist/src/web/public/`.
+- `npm run build`: Runs `prebuild` (removes stale `dist/`), compiles TypeScript to `dist/`, and runs `postbuild` (`scripts/build-assets.mjs`), copying `src/web/public/**` (including `modules/`) into `dist/src/web/public/`.
 - `npm test`: Runs `pretest` (`npm run build`) and executes `scripts/run-tests.mjs` via `node --test` against all `dist/test/**/*.test.js` suites.
+- `npm run test:e2e` (`scripts/e2e-browser.mjs`): Launches headless Chromium against the built server and local mock servers with zero external credentials; automated on every push/PR to `main` via `.github/workflows/ci.yml`.

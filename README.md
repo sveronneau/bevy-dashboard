@@ -44,10 +44,11 @@ npm test
 
 | Script | Underlying Command | Purpose |
 |---|---|---|
-| `npm run lint` | `node scripts/lint.mjs` | Runs strict `tsc --noEmit`, `node --check` on `src/web/public/app.js` & `scripts/*.mjs`, Web CSP/MWG static checks, and repo hygiene scan |
+| `npm run lint` | `node scripts/lint.mjs` | Runs strict `tsc --noEmit`, recursive `node --check` on `src/web/public/**/*.js` & `scripts/*.mjs`, Web CSP/MWG static checks, and repo hygiene scan (including `docs/` and `AGENTS.md`) |
 | `npm run typecheck` | `tsc --noEmit` | Full TypeScript typecheck across `src/**/*.ts` and `test/**/*.ts` |
-| `npm run build` | `tsc -p tsconfig.json` + `node scripts/build-assets.mjs` | Compiles TypeScript to `dist/` and copies `src/web/public/*` into `dist/src/web/public/` |
+| `npm run build` | `prebuild` clean + `tsc -p tsconfig.json` + `node scripts/build-assets.mjs` | Wipes `dist/`, compiles TypeScript, and copies `src/web/public/**` (including `modules/`) into `dist/src/web/public/` |
 | `npm test` | `npm run build` + `node scripts/run-tests.mjs` | Runs `node --test` across all `dist/test/**/*.test.js` suites using deterministic local mock servers |
+| `npm run test:e2e` | `node scripts/e2e-browser.mjs` | Runs the headless Chromium E2E suite against the built server & local mocks (automated in `.github/workflows/ci.yml`) |
 | `npm start` | `node dist/src/cli/index.js serve` | Launches the Web Organizer Dashboard & HTTP API server on `http://127.0.0.1:3847` |
 
 ### Quickstart (GDG Default Example)
@@ -195,7 +196,7 @@ Start the server (`npm start` or `node dist/src/cli/index.js serve`) and open `h
 
 | Method & Path | Query / Body Parameters | Behavior & Notes |
 |---|---|---|
-| `GET /`, `/index.html`, `/styles.css`, `/app.js` | — | Serves dashboard assets (`Cache-Control: no-cache`, `STRICT_CSP_HEADER`). |
+| `GET /`, `/index.html`, `/styles.css`, `/app.js`, `/modules/*.js`, `/favicon.ico` | — | Serves dashboard assets (`Cache-Control: no-cache`, `STRICT_CSP_HEADER`), allowlisted ES modules (`dom.js`, `svg-charts.js`, `mcp-catalog.js`), and `204` for `/favicon.ico`. |
 | `GET /api/health` | — | Returns `{ ok, configured, communityUrl, mcpEndpoint, authenticated, hasOrganizerSession, grantedScopes, redirectUri }` (works before `communityUrl` is set). `redirectUri` defaults to RFC 8252 loopback `http://127.0.0.1:<port>/api/auth/callback` even when bound to a non-loopback `serverHost`. |
 | `GET /api/config` | — | Returns `sanitizeConfig(activeConfig)` (`hasOrganizerSession` boolean; zero secrets/tokens). |
 | `POST /api/config` | JSON `RuntimeConfigPatch` | Applies mutable runtime config in memory, rebuilds clients, clears pending logins, returns `{ ok, config, health }`. Rejects immutable keys (`tokenStorePath`, `serverHost`, `serverPort`) with `400`. |
@@ -229,7 +230,7 @@ Start the server (`npm start` or `node dist/src/cli/index.js serve`) and open `h
   - Dashboard HTML & OAuth callback (`STRICT_CSP_HEADER`): `default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'` with `X-Frame-Options: DENY`.
   - Standalone HTML reports (`REPORT_HTML_CSP_HEADER`): `default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'` with `X-Frame-Options: SAMEORIGIN`.
   - Global headers on all responses: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`, `Cross-Origin-Resource-Policy: same-origin`, `Permissions-Policy: camera=(), geolocation=(), microphone=()`.
-- **Zero Unsafe DOM Sinks or Inline Style Mutations**: `scripts/lint.mjs` fails if `app.js` uses `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, or `setAttribute('style', ...)`.
+- **Zero Unsafe DOM Sinks or Inline Style Mutations**: `scripts/lint.mjs` fails if any `src/web/public/**/*.js` module uses `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `setAttribute('style', ...)`, or `.style.*` mutations.
 - **MWG Invariants Enforced by `scripts/lint.mjs`**:
   - `<meta name="color-scheme" content="light dark">` and `<meta name="text-scale" content="scale">` in `index.html`.
   - Native `<dialog id="detail-dialog" closedby="any">`, `<dialog id="chapter-picker-dialog" closedby="any">`, `<dialog id="mcp-tool-runner-dialog" closedby="any">`, and `<dialog id="confirm-action-dialog" closedby="any">` without redundant `role="dialog"` or `aria-modal`.

@@ -17,7 +17,7 @@ description: Bevy Community Manager engineering invariants, OAuth/CSRF rules, CS
 - Keep `<meta name="color-scheme" content="light dark">` and `<meta name="text-scale" content="scale">` in `index.html`; never add root `html { font-size: ... }` or `body:has(dialog[open])` in `styles.css`.
 - Use native `<dialog closedby="any">` without redundant `role="dialog"` or `aria-modal`, paired with `dialog:modal { overscroll-behavior: contain; }`, `dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }`, and progressive `100dvh` heights.
 - **Always pair `display: flex | grid | inline-flex` classes with explicit `.class[hidden] { display: none; }`** whenever an element using that class can carry the `hidden` attribute (e.g., `.banner[hidden]`, `.stack-form[hidden]`, `.callout-row[hidden]`, `.selected-event-bar[hidden]`, `.btn[hidden]`). Otherwise CSS overrides UA `[hidden]` and renders empty boxes.
-- Use CSS-tokenized `.svg-*` classes (filtered through `SAFE_SVG_CLASSES` in `app.js`) and `@media (forced-colors: active)` overrides in both `styles.css` and `src/reporting/formatters.ts` instead of hardcoded hex chart colors.
+- Use CSS-tokenized `.svg-*` classes (filtered through `SAFE_SVG_CLASSES` in `src/web/public/modules/svg-charts.js`) and `@media (forced-colors: active)` overrides in both `styles.css` and `src/reporting/formatters.ts` instead of hardcoded hex chart colors.
 - Keep `organizerSessionId` strictly in server RAM (`type="password" autocomplete="off"`, cleared from the input on submit, never persisted to disk or browser storage).
 
 ## 3. Bevy OAuth 2.1 (RFC 8252) & Security Rules

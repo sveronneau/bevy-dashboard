@@ -15,6 +15,7 @@
     "postbuild": "node scripts/build-assets.mjs",
     "pretest": "npm run build",
     "test": "node scripts/run-tests.mjs",
+    "test:e2e": "node scripts/e2e-browser.mjs",
     "start": "node dist/src/cli/index.js serve"
   },
   "dependencies": {},

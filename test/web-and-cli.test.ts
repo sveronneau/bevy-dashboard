@@ -562,22 +562,36 @@ describe('M5 Web Server, Security & Organizer Dashboard', () => {
     assert.equal(jsRes.status, 200);
     assert.equal(jsRes.headers.get('x-content-type-options'), 'nosniff');
     const jsText = await jsRes.text();
-    assert.match(jsText, /renderSafeHtmlReport/);
-    assert.match(jsText, /new DOMParser\(\)/);
-    assert.match(jsText, /createNestedReportTabs/);
-    assert.match(jsText, /Interactive What-If Simulator/);
-    assert.match(jsText, /withBusyAction/);
-    assert.match(jsText, /URL\.createObjectURL/);
-    assert.match(jsText, /SAFE_SVG_CLASSES/);
-    assert.match(jsText, /resolveSessionChapterMetadata/);
-    assert.match(jsText, /closedBy/);
-    assert.match(jsText, /confirmActionDialog\.addEventListener\('close'/);
-    assert.match(jsText, /safeSvgChild\.nodeType === Node\.ELEMENT_NODE/);
-    assert.match(jsText, /const hasMore = Boolean\(data\.next\);/);
-    assert.match(jsText, /event\.isComposing/);
-    assert.match(jsText, /aria-invalid/);
-    assert.ok(!/\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/.test(jsText));
-    assert.ok(!/setAttribute\(\s*['"]style['"]/.test(jsText));
+    assert.match(jsText, /from '\.\/modules\/dom\.js'/);
+    assert.match(jsText, /from '\.\/modules\/svg-charts\.js'/);
+    assert.match(jsText, /from '\.\/modules\/mcp-catalog\.js'/);
+
+    const moduleTexts: string[] = [jsText];
+    for (const modPath of ['/modules/dom.js', '/modules/svg-charts.js', '/modules/mcp-catalog.js']) {
+      const modRes = await fetch(`${baseUrl}${modPath}`);
+      assert.equal(modRes.status, 200, `Expected 200 for ${modPath}`);
+      assert.equal(modRes.headers.get('x-content-type-options'), 'nosniff');
+      assert.match(modRes.headers.get('content-type') ?? '', /application\/javascript/);
+      moduleTexts.push(await modRes.text());
+    }
+    const combinedJs = moduleTexts.join('\n');
+    assert.match(combinedJs, /renderSafeHtmlReport/);
+    assert.match(combinedJs, /new DOMParser\(\)/);
+    assert.match(combinedJs, /createNestedReportTabs/);
+    assert.match(combinedJs, /Interactive What-If Simulator/);
+    assert.match(combinedJs, /withBusyAction/);
+    assert.match(combinedJs, /URL\.createObjectURL/);
+    assert.match(combinedJs, /SAFE_SVG_CLASSES/);
+    assert.match(combinedJs, /resolveSessionChapterMetadata/);
+    assert.match(combinedJs, /closedBy/);
+    assert.match(combinedJs, /confirmActionDialog\.addEventListener\('close'/);
+    assert.match(combinedJs, /safeSvgChild\.nodeType === Node\.ELEMENT_NODE/);
+    assert.match(combinedJs, /const hasMore = Boolean\(data\.next\);/);
+    assert.match(combinedJs, /event\.isComposing/);
+    assert.match(combinedJs, /aria-invalid/);
+    assert.ok(!/\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/.test(combinedJs));
+    assert.ok(!/setAttribute\(\s*['"]style['"]/.test(combinedJs));
+    assert.ok(!/\.style\.[a-zA-Z_$]/.test(combinedJs));
   });
 
   it('serves /api/health without communityUrl, sanitizes /api/config, and resolves dynamic oauthRedirectUri', async () => {
