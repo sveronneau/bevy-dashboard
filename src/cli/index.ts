@@ -17,7 +17,7 @@ import { BevyOrganizerApiClient } from '../organizer-api/client.js';
 import { BevyPublicClient } from '../public-api/client.js';
 import { buildChapterReport, buildEventReport } from '../reporting/aggregator.js';
 import { formatChapterReport, formatEventReport } from '../reporting/formatters.js';
-import { BevyManagerError, ConfigError } from '../shared/errors.js';
+import { BevyManagerError, ConfigError, ReportError } from '../shared/errors.js';
 import type { ReportFormat } from '../shared/types.js';
 import { createWebServer, type WebServerHandle } from '../web/server.js';
 
@@ -149,10 +149,14 @@ export function getCliHelpText(): string {
     'Global Options:',
     '  --community-url <url>      Target Bevy community URL (env: BEVY_COMMUNITY_URL)',
     '  --mcp-endpoint <url>       Community Assistant MCP endpoint (env: BEVY_MCP_ENDPOINT)',
+    '  --agent-setup-url <url>    Override /agent-setup/prompt.md URL (env: BEVY_AGENT_SETUP_URL)',
     '  --oauth-client-id <id>     OAuth client ID (env: BEVY_OAUTH_CLIENT_ID)',
     '  --oauth-redirect-uri <uri> OAuth redirect URI (env: BEVY_OAUTH_REDIRECT_URI)',
     '  --oauth-scopes <scopes>    Space-delimited OAuth scopes (env: BEVY_OAUTH_SCOPES)',
     '  --token-store <path>       Token cache file path (env: BEVY_TOKEN_STORE_PATH)',
+    '  --timeout-ms <ms>          HTTP request timeout in ms (env: BEVY_REQUEST_TIMEOUT_MS)',
+    '  --max-pages <n>            Public API pagination page cap (env: BEVY_PUBLIC_MAX_PAGES)',
+    '  --allow-insecure-http      Permit http:// for non-loopback local testing',
     '  --config <path>            JSON config file path (env: BEVY_CONFIG_PATH)',
     '  --json                     Output machine-readable JSON',
     '  --help, -h                 Show this help text',
@@ -878,7 +882,7 @@ export async function runCli(
 
       throw new ConfigError(
         'CONFIG_INVALID',
-        `Unknown mcp subcommand "${subcommand ?? ''}".`,
+        `Unknown mcp subcommand "${subcommand ?? ''}". Expected: tools, draft-event, lookup-events, checkin, moderation, chapter-info, search, transcripts.`,
       );
     }
 
@@ -886,7 +890,19 @@ export async function runCli(
     if (group === 'report') {
       assertCommunityUrl(config);
       const rawFormat = getStringFlag(parsed, '--format');
-      const format: ReportFormat = (rawFormat ?? (parsed.json ? 'json' : 'markdown')) as ReportFormat;
+      const normalizedFormat = (rawFormat ?? (parsed.json ? 'json' : 'markdown')).trim().toLowerCase();
+      if (
+        normalizedFormat !== 'json' &&
+        normalizedFormat !== 'markdown' &&
+        normalizedFormat !== 'csv' &&
+        normalizedFormat !== 'html'
+      ) {
+        throw new ReportError(
+          'REPORT_FORMAT_INVALID',
+          `Unsupported report format "${rawFormat ?? normalizedFormat}". Expected json, markdown, csv, or html.`,
+        );
+      }
+      const format: ReportFormat = normalizedFormat;
       const outPath = getStringFlag(parsed, '--out');
       const includeMcp = getBoolFlag(parsed, '--include-mcp');
 
@@ -941,11 +957,16 @@ export async function runCli(
             `--year must be a 4-digit year between 1970 and 2100 (received ${year}).`,
           );
         }
+        const oauthAccessToken = includeMcp
+          ? await runtime.oauthClient.getValidAccessToken().catch(() => null)
+          : null;
         const report = await buildChapterReport({
           config,
           chapterRef: chapter,
           publicClient: runtime.publicClient,
           workflowService: includeMcp ? runtime.workflowService : undefined,
+          organizerApiClient: runtime.organizerApiClient,
+          oauthAccessToken,
           includeMcp,
           year,
         });

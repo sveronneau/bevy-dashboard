@@ -39,7 +39,13 @@ function parseIsoDayUtcMs(raw: string | undefined | null): number | null {
   if (!raw || typeof raw !== 'string') {
     return null;
   }
-  const match = /^(\d{4}-\d{2}-\d{2})/.exec(raw.trim());
+  const trimmed = raw.trim();
+  const parsedWithOffset = Date.parse(trimmed);
+  if (Number.isFinite(parsedWithOffset) && /[T ]\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)) {
+    const d = new Date(parsedWithOffset);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  }
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
   if (!match || !match[1]) {
     return null;
   }
@@ -327,6 +333,28 @@ export function computeEventTicketingAndForecast(
   const allPromoMetrics: EventPromoCodeMetrics[] = [];
   const promosByTierId = new Map<string, EventPromoCodeMetrics[]>();
 
+  // Precompute weighted average paid tier price for event-wide (global) promo codes
+  let paidTierWeightedSum = 0;
+  let paidTierWeightTotal = 0;
+  let paidTierPriceSum = 0;
+  let paidTierCount = 0;
+  for (const tier of rawTiers) {
+    if (tier.price > 0) {
+      paidTierPriceSum += tier.price;
+      paidTierCount += 1;
+      if (tier.sold > 0) {
+        paidTierWeightedSum += tier.price * tier.sold;
+        paidTierWeightTotal += tier.sold;
+      }
+    }
+  }
+  const fallbackPaidTierPrice =
+    paidTierWeightTotal > 0
+      ? round2(paidTierWeightedSum / paidTierWeightTotal)
+      : paidTierCount > 0
+        ? round2(paidTierPriceSum / paidTierCount)
+        : 0;
+
   for (const d of discounts) {
     const ticketIdKey =
       d.ticketId !== undefined && d.ticketId !== null ? String(d.ticketId) : null;
@@ -338,14 +366,20 @@ export function computeEventTicketingAndForecast(
 
     let effectiveDiscountPct = d.discountPct;
     let unitEffectivePrice = 0;
-    if (parentTier && parentTier.price > 0) {
+    const referencePrice =
+      parentTier && parentTier.price > 0
+        ? parentTier.price
+        : !ticketIdKey && fallbackPaidTierPrice > 0
+          ? fallbackPaidTierPrice
+          : 0;
+    if (referencePrice > 0) {
       if (d.discountAmount !== undefined && d.discountAmount !== null && d.discountAmount > 0) {
-        unitEffectivePrice = Math.max(0, round2(parentTier.price - d.discountAmount));
+        unitEffectivePrice = Math.max(0, round2(referencePrice - d.discountAmount));
         effectiveDiscountPct = round1(
-          ((parentTier.price - unitEffectivePrice) / parentTier.price) * 100,
+          ((referencePrice - unitEffectivePrice) / referencePrice) * 100,
         );
       } else {
-        unitEffectivePrice = round2(parentTier.price * (1 - d.discountPct / 100));
+        unitEffectivePrice = round2(referencePrice * (1 - d.discountPct / 100));
       }
     }
 

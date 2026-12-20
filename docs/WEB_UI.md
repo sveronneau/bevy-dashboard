@@ -1,0 +1,195 @@
+# Bevy Community Manager — Web Organizer Dashboard Guide
+
+> Complete user and engineering guide for the Web Organizer Dashboard (`src/web/public/index.html`, `src/web/public/styles.css`, `src/web/public/app.js`, and `src/web/public/modules/{dom,svg-charts,mcp-catalog}.js`) served by `bevy-manager serve`.
+
+---
+
+## 1. Startup Flow: 2-Step OAuth & Chapter Onboarding Gate
+
+When opened in a browser, the dashboard starts with a guided two-step onboarding gate (`#onboarding-gate`) before showing the full workspace:
+
+1. **Step 1 — OAuth Sign-In (`#gate-step-auth`)**:
+   - Shown automatically while `health.authenticated === false` (unless the user explicitly clicks **Continue in Public Mode**, persisted for the tab in `sessionStorage` as `bevy_manager_gate_skip_public`).
+   - Automatically configures `https://gdg.community.dev` via `POST /api/config` if the server starts unconfigured.
+   - **Sign in with Bevy OAuth** (`#btn-gate-oauth-login`) starts the OAuth 2.1 + PKCE flow in a new tab (using the RFC 8252 `http://127.0.0.1:<port>/api/auth/callback` redirect URI even when the dashboard is served on a LAN IP) and refreshes automatically when returning to the dashboard. When accessed from a non-loopback LAN host, a remote callback paste box (`#form-gate-callback` → `POST /api/auth/complete`) lets you finish sign-in securely if your remote browser redirects to `127.0.0.1`.
+   - If OAuth returns an error (such as Dynamic Client Registration HTTP 400), the error renders inline and opens the collapsible **Advanced sign-in options** drawer so the user can enter a custom Community URL, OAuth Client ID, or RAM-only `sessionid` cookie.
+2. **Step 2 — Select Your Chapter (`#gate-step-chapter`)**:
+   - Shown automatically once OAuth completes (`health.authenticated === true`) if no session chapter is selected yet.
+   - When authenticated and no search query is entered, calls `GET /api/mcp/my-chapters` (`get_my_chapters`) first to show **Your Organized Chapters** with role badges (e.g. `Lead Organizer`), falling back silently to `/api/public/chapters` when empty, unavailable, or searching across all chapters.
+   - Selecting a chapter sets `sessionChapter`, resolves both slug and numeric ID, dismisses the gate, and pre-fills Public Explorer, Event Reports, and Community Assistant MCP forms.
+
+Signing out (`#btn-gate-logout` or `#btn-auth-logout`) clears tokens and `bevy_manager_gate_skip_public`, returning the user to Step 1.
+
+## 2. Visual Design System & Accessibility Foundations
+
+The Web Organizer Dashboard uses a design system inspired by `https://developers.google.com/program` and `https://gdg.community.dev/`, implemented with pure CSS variables and zero third-party frameworks or CDNs:
+
+- **Top Brand Accent & Sticky Header**:
+  - `.google-accent-bar` renders a 4px four-color Google gradient bar (`#4285f4`, `#ea4335`, `#fbbc04`, `#34a853`) across the top edge.
+  - `.site-header` is sticky (`position: sticky; top: 0`) with a translucent frosted background (`backdrop-filter: blur(12px)`), the GDG bracket `.brand-logo` SVG, title/subtitle, and live connection badges.
+- **Hero Banner & Quick CTAs**:
+  - `.hero-banner` combines a subtle multi-radial Google-tinted backdrop, `.hero-eyebrow` pill (`GDG & Bevy Organizer Suite`), editorial headline/subtitle, `.hero-graphic` trajectory SVG illustration, and three action buttons:
+    - `#hero-btn-reports`: Activates `#tab-reports` and focuses `#report-event-search-query`.
+    - `#hero-btn-connect`: Activates `#tab-auth` and focuses `#cfg-community-url`.
+    - `#btn-hero-toggle`: Persists compact/expanded banner preference in `sessionStorage` (`bevy_manager_hero_compact`). Secondary tabs automatically render `.hero-banner.hero-compact` to keep forms above the fold.
+- **Google Color Tokens & Typography**:
+  - Light and dark palettes defined in `:root` and `@media (prefers-color-scheme: dark)` (`--g-blue`, `--g-green`, `--g-yellow`, `--g-red`, `--bg`, `--surface`, `--surface-alt`, `--tonal-bg`, `--ok-*`, `--warn-*`, `--err-*`).
+  - Font stack prioritizes `"Google Sans Text"`, `"Google Sans"`, and system sans-serif fonts; numeric tables, KPI values, and report metrics enable `font-variant-numeric: tabular-nums`.
+  - Cards include `.card-eyebrow` uppercase labels and Material 3 pill buttons (`.btn`, `.btn-primary`, `.btn-secondary`, `.btn-small`) and segmented pill tablists (`.tablist`, `.report-tablist`).
+- **Accessibility & OS Integration**:
+  - `<meta name="color-scheme" content="light dark">` and `<meta name="text-scale" content="scale">` respect OS theme and text-scaling preferences (no root `html { font-size }` override).
+  - `@media (prefers-reduced-motion: reduce)` collapses animation/transition durations and disables smooth scrolling.
+  - `@media (forced-colors: active)` adapts cards, badges, tabs, buttons, and dialogs to `Canvas`, `CanvasText`, and `Highlight` system colors.
+  - Status (`#status-banner`, `role="status"`, `aria-live="polite"`) and error (`#error-banner`, `role="alert"`, `aria-live="assertive"`) banners live inside a sticky `.banner-region`, pair color with non-color cues (`✓` and `!` via `::before`), and include a dismiss button (`.banner-dismiss`).
+  - Async actions use `withBusyAction()` to disable triggering buttons and set `aria-busy="true"` while requests are in flight.
+  - Scrollable `.table-wrap` regions set `tabindex="0"`, `role="region"`, and `aria-label` for keyboard horizontal panning; `.tablist` and `.report-tablist` expose subtle scrollbars and `scroll-padding-inline` on narrow screens.
+
+---
+
+## 3. Header Status Badges, Runtime Config & Session Persistence
+
+### 3.1 Header Badges
+
+Three live status indicators sit inside `.header-badges`:
+1. **`#badge-community`** (`<button>`): Displays `Community: <url>` (green `.badge-ok`) when configured or `Community: Not configured (click to set)` (amber `.badge-warn`). Clicking switches to `#tab-auth` and focuses `#cfg-community-url`.
+2. **`#badge-chapter`** (`<button>`): Displays `Chapter: <title> (<id>)` (`.badge-ok`) when a session chapter is active or `Chapter: Not set (click to set)` (`.badge-neutral`). Clicking opens the native `<dialog id="chapter-picker-dialog" closedby="any">` quick-switch modal to set, search, or clear the active chapter without leaving the current tab (or jump to Connection Settings).
+3. **`#badge-auth`** (`<span>`): Displays `MCP Auth: Connected` (`.badge-ok`) or `MCP Auth: Signed out` (`.badge-warn`).
+
+### 3.2 `window.sessionStorage` Persistence (Zero Secrets)
+
+Client-side state persists across page reloads within the browser tab via five `sessionStorage` keys containing **public identifiers and UI preferences only** (tokens and `organizerSessionId` are never written to browser storage):
+
+| Key | Stored Shape | Purpose |
+|---|---|---|
+| `bevy_manager_session_chapter` | `{ id, slug, title, input }` | Synchronizes the active chapter across Public Explorer, MCP workflows, and Event Reports. |
+| `bevy_manager_session_event` | `{ id, title, startDate }` | Remembers the currently selected event for Single Event Reports (`#report-target` and `#report-selected-event-info`). |
+| `bevy_manager_session_community` | `string \| null` | Tracks the active `communityUrl`; switching to a different community automatically clears stale chapter and event session state. |
+| `bevy_manager_hero_compact` | `'true' \| 'false'` | Remembers whether the organizer compacted the hero banner across reloads. |
+| `bevy_manager_gate_skip_public` | `'true'` | Remembers if the organizer explicitly bypassed the Step 1 OAuth gate to use public read-only mode in the current tab. |
+
+**Public Slug vs. MCP Numeric ID Syncing (`setSessionChapter` & `resolveSessionChapterMetadata`)**:
+- Public API inputs (`#cfg-default-chapter`, `#events-chapter`, `#report-event-search-chapter`, and `#report-target` when `#report-scope` is `chapter`) receive `getPublicChapterValue()` (`slug || id || input`, e.g., `gdg-montreal`).
+- MCP workflow inputs (`#draft-chapter-id`, `#lookup-chapter-id`, `#mod-chapter-id`, `#chinfo-id`, `#search-chapter`, `#analytics-chapter-id`) receive `getMcpChapterValue()` (`id || input || slug`, e.g., `954`).
+- When a user enters a slug or ID without full metadata (and `health.configured` is true), `resolveSessionChapterMetadata()` queries `/api/public/chapters?search=<ref>` in the background to enrich `{ id, slug, title }` so MCP forms automatically receive the numeric ID (e.g., `954`).
+- `applyChapterToInput()` only overwrites inputs that are empty or match the previous session chapter value (`force: true` overrides on explicit selection or reset).
+
+### 3.3 Ad-hoc Runtime Config & RAM-Only `organizerSessionId`
+
+On `#panel-auth`, `#form-adhoc-config` lets organizers configure the server at runtime without restarting:
+- Placeholder values illustrate the recommended GDG defaults: `https://gdg.community.dev` (`#cfg-community-url`) and `gdg-montreal` / `954` (`#cfg-default-chapter`). Note that `./bevy-manager.config.json` is `.gitignore`d in the repository; if no config file, env var, or CLI flag is set, the server starts unconfigured until updated here.
+- `#cfg-organizer-session` (`type="password"`, `autocomplete="off"`) submits `organizerSessionId` to `POST /api/config`, where the server keeps it **strictly in RAM** (never persisted to disk or returned by `/api/config`). Immediately after submission, `app.js` clears `cfgOrganizerSession.value = ''`, and `#cfg-session-hint` explains when an active RAM cookie is retained if the field is left blank.
+- `#btn-cfg-clear-session` sends `POST /api/config` with `{ organizerSessionId: null }` to clear the server-side cookie from RAM.
+- `#btn-cfg-reset` sends `POST /api/config/reset` and clears both `sessionChapter` and `sessionEvent`.
+
+---
+
+## 4. Workspace Tabs Walkthrough
+
+Top-level navigation uses `<div role="tablist" aria-label="Organizer Dashboard Views">` with full `ArrowLeft` / `ArrowRight` / `Home` / `End` keyboard navigation (`activateTab`) and URL hash synchronization (`#tab=public|mcp|reports|auth` via `history.replaceState` with allowlisted keys only).
+
+### 4.1 Tab 1: Public Explorer (`#tab-public` / `#panel-public`)
+
+All operations in this tab call strictly read-only `/api/public/*` endpoints (`GET` only, no credentials):
+- **Guided Cold-Start Starters**: On initial load when `health.configured` is true, empty panels display 1-click `.starter-box` CTAs (`Load Chapters`, `Load Recent Events`) or auto-load the active `sessionChapter`'s first page of events.
+- **Chapters Directory (`#form-public-chapters`)**: Searches `/api/public/chapters`. Clicking a chapter title button in `#public-chapters-output` calls `setSessionChapter(..., { force: true })` and syncs both public slugs and MCP numeric IDs across the dashboard.
+- **Public Events (`#form-public-events`)**: Queries `/api/public/chapters/:chapter/events` (when `#events-chapter` is filled, also updating `sessionChapter` and triggering metadata resolution) or `/api/public/events` with optional `status`, `search`, and `allowsCohosting` (`#events-cohosting`). Each row includes **Snapshot** (opens `<dialog id="detail-dialog">`) and **Report** (jumps directly to `#tab-reports` via `openEventInReports()`) buttons.
+- **Event Snapshot & Co-hosted Chapters (`#form-public-event-detail`)**:
+  - **Inspect Event** renders `renderEventSnapshot()` inline inside `#public-event-detail-output` (with an **Open in Event Reports** CTA, event metadata, chapter, speakers, agenda, co-hosted chapters, warnings).
+  - **Load Co-hosts** (`#btn-public-cohosts`) fetches `/api/public/events/:id/cohosts`.
+
+### 4.2 Tab 2: Organizer Assistant (MCP) (`#tab-mcp` / `#panel-mcp`)
+
+Requires OAuth 2.1 authentication (`#badge-auth` connected):
+- **Unauthenticated Callout (`#mcp-auth-callout`)**: Displays an inline warning and **Go to Connection & Auth** button when `health.authenticated` is false.
+- **MCP Server Tools & Dynamic Tool Runner (`#btn-mcp-tools`)**: Calls `GET /api/mcp/tools`, displays granted OAuth scopes from `/api/health`, provides a live filter input, tags each tool with a scope/access badge (`Ready`, `Missing: <scope>`, or `Staff-Only`), and adds a **Run Tool** button opening `<dialog id="mcp-tool-runner-dialog" closedby="any">` with schema-driven form inputs (plus Raw JSON override) targeting `POST /api/mcp/tools/:toolName/call`. Write and destructive tools are gated through `<dialog id="confirm-action-dialog" closedby="any">`.
+- **Prominent Workflow Result Card (`#mcp-result-card`)**: Positioned directly below `MCP Server Tools` and auto-scrolled into view on completion (respecting `prefers-reduced-motion`). Renders structured DOM tables/KPIs/action buttons (quick links into Check-In, Transcripts/Recordings, Update Event/Organizer REST, Event Reports, and Moderation pre-fill) above a collapsible `<details class="raw-json-details">` Raw JSON Payload.
+- **Dedicated Workflow Cards** (each submits `POST /api/mcp/workflows/:workflow` or `GET /api/mcp/my-chapters`):
+  1. `Draft Chapter Event` (`#form-mcp-draft`) -> `draft-event` (includes `#draft-start-picker` `datetime-local` sync, **Fill Next Week (+7d)** helper, and ISO 8601 validation)
+  2. `Look Up Chapter Events` (`#form-mcp-lookup`) -> `lookup-events`
+  3. `Attendee Check-In & Attendance` (`#form-mcp-checkin` + `#btn-mcp-attendance-summary`) -> `checkin` (explicit mutual requirement cue + client-side validation requiring `attendeeId` or `registrationId` for check-in; Event ID only for summary)
+  4. `Moderation Queue` (`#form-mcp-moderation`) -> `moderation` (list queue or resolve with `approve` / `reject` / `flag`; enriched with `get_forum_moderation_counts` when available)
+  5. `Chapter Info` (`#form-mcp-chapter-info`) -> `chapter-info` (read-only when optional fields are blank; updates when any field is populated)
+  6. `Search & Virtual Transcripts` (`#form-mcp-search` -> `search`, `#btn-list-transcripts` / `#form-mcp-transcripts` -> `transcripts`)
+  7. `Update Event` (`#form-mcp-update-event` -> `update-event`, confirmed via `#confirm-action-dialog`)
+  8. `Recordings & Analytics Dashboards` (`#form-mcp-recordings` -> `recordings`, `#btn-list-analytics-dashboards` / `#form-mcp-analytics-dashboard` -> `analytics-dashboard`, plus **Get Moderation Counts** and **Get My Chapters** buttons)
+- **Authenticated Organizer REST API Card (`#form-org-rest`, `.card-org-rest`)**: Clearly separated from read-only `/api/public/*` routes; calls `/api/organizer/events/:id/*` to load tickets, discounts, and eligible co-host chapters, toggle `allows_cohosting`, and add selected or all chapters as co-hosts (all mutations confirmed via `#confirm-action-dialog`).
+
+### 4.3 Tab 3: Event Reports (`#tab-reports` / `#panel-reports`)
+
+Generates single-event or chapter-rollup reports via `GET /api/reports/event/:id` and `GET /api/reports/chapter/:chapter`:
+
+- **Report Scope & Single-Form Constraint**:
+  - `#report-scope` switches between `Single Event Report` (`event`) and `Chapter Rollup Report` (`chapter`), calling `syncReportScopeUi()` to toggle `#report-event-finder` visibility and update `#report-target-label` / `#report-target` placeholder (`Search below or enter Event ID (e.g. 128961)` vs `e.g. gdg-montreal or 954`).
+  - **Single `<form id="form-reports">` Constraint**: `#report-event-finder` uses `<div>` + `<button type="button" id="btn-report-event-search">` inside `#form-reports` (never a nested `<form>`). Pressing `Enter` in `#report-event-search-query` or `#report-event-search-chapter` triggers `runReportEventSearch()` with an explicit IME composition guard (`event.isComposing || event.keyCode === 229`).
+- **Removed Year UI Filter Inputs**:
+  - Year filter inputs (`#report-year`, `#report-event-search-year`) were **intentionally removed** from the Web UI to keep the report finder and chapter rollup form streamlined. Backend API routes (`/api/reports/chapter/:chapter?year=...`, `/api/public/...?year=...`) and the CLI (`report chapter --year <YYYY>`) continue to support `year` filtering, and chapter JSON payloads still expose `metadata.availableYears`.
+- **Find & Select Event (`#report-event-finder`)**:
+  - Searches chapter events (when `#report-event-search-chapter` is filled, auto-synced with active chapter) or global events (`pageSize=25`), with optional status filtering (`#report-event-search-status`), pagination (**Previous Page** / **Next Page** / **Load All Pages**), and **Clear Selection** (`#btn-report-clear-selection`).
+  - Clicking `Select` highlights the row (`.is-selected`), sets `sessionEvent`, populates `#report-target`, and reveals `#report-selected-event-bar`.
+- **Formats & Output Modes (`#report-format`, `#report-include-mcp`)**:
+  - `json` (Interactive Summary), `markdown` (`.md`), `csv` (`.csv`, 31 columns), `html` (`.html`).
+  - **Generate Report** fetches inline and renders into `#report-output`; **Download Export** (`#btn-download-report`) uses `fetch()` + `Blob` + `URL.createObjectURL()` so HTTP errors appear cleanly in `#error-banner` without navigating away from the dashboard.
+- **Interactive Chapter Rollup View (`renderJsonChapterReport`)**:
+  - Provides post-load year-filter pills (`All Years` + available years from `metadata.availableYears` or event dates) that recompute visible KPIs in memory—keeping `#report-year` inputs absent from `#form-reports`—plus an **Inspect Report** button on every event row to drill into its Single Event Report.
+
+#### Interactive JSON Single Event Report (`renderJsonEventReport`)
+
+When ticketing or forecast data is present, the JSON report renders:
+1. **Header Bar & Badges**: Event title/ID, source pills (`public-api`, `community-assistant-mcp`, `organizer-session-api`), and tier visibility pill (`All Tiers (incl. Hidden)` vs `Visible Public Tiers Only`).
+2. **6-Card Executive KPI Strip** (`.kpi-grid`): Current Revenue, Forecasted Tickets, Active Sold / Capacity, Avg Paid Price, Promo Redemptions, and Abandoned Checkouts (or Program & Completeness when order metrics are absent).
+3. **4 Nested Accessible Subtabs** (`createNestedReportTabs` with monotonic instance-scoped IDs and count labels, `.report-tablist` with `ArrowLeft`/`ArrowRight`/`Home`/`End` navigation):
+   - **Subtab 1 — `Forecast & Strategy` (`#report-subtab-<n>-forecast`)**:
+     - Interactive inline `<svg>` trajectory chart (`buildForecastChartSvgNode`, styled with CSS-tokenized `.svg-*` classes for light/dark/`forced-colors` support) plotting historical cumulative registrations, Conservative/Expected/Optimistic projections, venue capacity dashed line, and the live What-If curve.
+     - **Interactive What-If Simulator** (`.simulator-panel`) with dynamic capacity slider bounds, **Reset to Baseline** button, explicit disclosure when using free-event or assumed `15.00` baseline unit pricing, and 4 live range sliders (`#sim-extra-cap`, `#sim-daily-rate`, `#sim-surge`, `#sim-price-pct`).
+     - Capacity bottlenecks `.warnings-box`, Forecast Scenarios table, Tier-by-Tier Projections table, Weekly Trajectory Milestones table, and Priority-coded Action Strategy Playbook cards (`.playbook-card.priority-*`).
+   - **Subtab 2 — `Revenue & Discounts` (`#report-subtab-<n>-revenue`)**:
+     - Revenue & Tickets by Discount Rate table with inline CSS-tokenized `<svg>` progress bars (`createProgressBarSvgNode`), Revenue & Capacity by Ticket Tier table, and Order & Checkout Conversion KPI cards.
+   - **Subtab 3 — `Tiers & Promo Codes` (`#report-subtab-<n>-tiers`)**:
+     - All Ticket Tiers table, Per-Tier Composition Drilldown cards (`.tier-card` with segmented full/discounted/comp `<svg>` mix bar via `createSegmentedTierSvg`), and Promo Codes table with live client-side search (`#report-promo-filter`) and match count readout (`.promo-count-label`).
+   - **Subtab 4 — `Event Details & Program` (`#report-subtab-<n>-details`)**:
+     - Event & Chapter Metadata key-value table, Highlights list, Speakers, Agenda, Co-hosting Chapters, Partners & Sponsors, Engagement & Transcript, Community Assistant Analytics Dashboards, Warnings, and collapsible `<details class="raw-json-details">` Raw JSON Payload.
+
+#### Safe HTML Report Preview (`renderSafeHtmlReport`)
+
+When `format === 'html'`, the dashboard renders a rich preview **without** using `innerHTML` or an `<iframe>`:
+- Parses the server HTML string via `new DOMParser().parseFromString(htmlText, 'text/html')`.
+- Recursively clones `doc.body.childNodes` through strict allowlists (`SAFE_HTML_REPORT_TAGS`, `SAFE_SVG_REPORT_TAGS`, `SAFE_SVG_ATTRS`, `SAFE_SVG_CLASSES`, `SAFE_HTML_REPORT_CLASSES`), stripping scripts, inline styles, and event handlers, wrapping `<table>` in keyboard-accessible `.table-wrap` regions, and validating `<a href>` with `isSafeHttpUrl()`.
+- Displays an `.html-report-toolbar` containing an **Open in New Tab** link (`target="_blank" rel="noopener noreferrer"`) pointing directly to the `/api/reports/...` URL (which is served under `REPORT_HTML_CSP_HEADER`).
+
+### 4.4 Tab 4: Connection & Auth (`#tab-auth` / `#panel-auth`)
+
+- **Ad-hoc Runtime Configuration (`#form-adhoc-config`)** with collapsible `<details class="advanced-settings">` (`agentSetupUrl`, `oauthRedirectUri`, `requestTimeoutMs`, `publicMaxPages`, `allowInsecureHttp`) and dynamic `#cfg-session-hint`.
+- **Community Assistant OAuth 2.1**:
+  - **Start OAuth Sign-In (`#btn-auth-login`)**: Calls `POST /api/auth/login`, validates `authorizationUrl` via `isSafeHttpUrl()`, opens a new tab (`window.open(..., '_blank', 'noopener,noreferrer')`) with an inline fallback link if popups are blocked, and auto-refreshes `/api/health` on `focus` / `visibilitychange` when returning to the dashboard.
+  - **Sign Out (`#btn-auth-logout`)** & **Refresh Status (`#btn-auth-refresh`)**: Updates `#auth-status-summary` and `#config-summary`.
+
+---
+
+## 5. Native Modal Dialogs & Form Validation
+
+- **Native `<dialog id="detail-dialog" closedby="any">`, `<dialog id="chapter-picker-dialog" closedby="any">`, `<dialog id="mcp-tool-runner-dialog" closedby="any">`, & `<dialog id="confirm-action-dialog" closedby="any">`**:
+  - Use native top-layer `.showModal()`, `closedby="any"` light-dismiss with a shared `wireDialogBackdropClose()` `pointerdown`/`pointerup` fallback, and progressive `100dvh` height limits (`100vh` fallback) for mobile browsers.
+  - Explicitly omits `role="dialog"` and `aria-modal="true"` (implicit on native modal `<dialog>`).
+  - Scroll containment uses `dialog:modal { overscroll-behavior: contain; }` without `body:has(dialog[open])`.
+- **Accessible Form Validation**:
+  - CSS styles `:is(input, select, textarea):is(:user-invalid, .user-invalid-fallback)` with `--err-border`.
+  - An IIFE in `app.js` initializes `aria-invalid="false"` on all inputs/selects/textareas and synchronizes `aria-invalid` with `:user-invalid` (or `.user-invalid-fallback` via `CSS.supports('selector(:user-invalid)')`) across `blur`, `input`, `change`, `invalid`, and `reset` events.
+
+---
+
+## 6. Strict CSP & Modern Web Guidance (MWG) Invariants
+
+Every UI change is gated by `npm run lint` (`scripts/lint.mjs`) and `src/web/server.ts` headers:
+
+1. **Strict CSP (`STRICT_CSP_HEADER`)**:
+   - `default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`
+   - Zero inline `<script>` or `<style>` tags in `index.html`; zero `style="..."` attributes.
+2. **Zero Unsafe DOM Sinks (`scripts/lint.mjs`)**:
+   - All `src/web/public/**/*.js` modules must **never** contain `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `setAttribute('style', ...)`, or `.style.*` mutations. All DOM construction uses `createElement` / `createElementNS`, `textContent`, `replaceChildren`, and `DOMParser` allowlist cloning (`src/web/public/modules/svg-charts.js`).
+3. **Mandatory MWG Checks (`scripts/lint.mjs`)**:
+   - `index.html` must include `<meta name="color-scheme" content="light dark">` and `<meta name="text-scale" content="scale">`.
+   - `index.html` must **not** declare `role="dialog"` or `aria-modal` on native `<dialog>`.
+   - `styles.css` must include `dialog:modal { overscroll-behavior: contain; }`.
+   - `styles.css` must **not** use `body:has(dialog[open])` or root `html { font-size: ... }`.
+4. **Repository Hygiene (`scripts/lint.mjs`)**:
+   - All checked files must remain free of personal user paths and hardcoded API/token literals.

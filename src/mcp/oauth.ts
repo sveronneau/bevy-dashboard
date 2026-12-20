@@ -153,6 +153,7 @@ export async function ensureClientRegistration(
   try {
     response = await fetchImpl(registrationUrl, {
       method: 'POST',
+      redirect: 'manual',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
@@ -160,6 +161,13 @@ export async function ensureClientRegistration(
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(config.requestTimeoutMs),
     });
+    if (response.status >= 300 && response.status < 400) {
+      throw new McpAuthError(
+        'AUTH_DISCOVERY_FAILED',
+        `Dynamic Client Registration endpoint returned unexpected redirect HTTP ${response.status}.`,
+        { statusCode: response.status },
+      );
+    }
   } catch (cause) {
     throw new McpAuthError(
       'AUTH_DISCOVERY_FAILED',
@@ -290,6 +298,7 @@ async function postTokenEndpoint(params: {
   try {
     response = await params.fetchImpl(tokenUrl, {
       method: 'POST',
+      redirect: 'manual',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
         Accept: 'application/json',
@@ -297,11 +306,18 @@ async function postTokenEndpoint(params: {
       body: encoded.toString(),
       signal: AbortSignal.timeout(params.timeoutMs),
     });
+    if (response.status >= 300 && response.status < 400) {
+      throw new McpAuthError(
+        'AUTH_DISCOVERY_FAILED',
+        `OAuth token endpoint returned unexpected redirect HTTP ${response.status}.`,
+        { statusCode: response.status },
+      );
+    }
   } catch (cause) {
     throw new McpAuthError(
-      params.mode === 'refresh_token' ? 'TOKEN_EXPIRED' : 'AUTH_DENIED',
+      'AUTH_DISCOVERY_FAILED',
       `OAuth token request to ${tokenUrl} failed.`,
-      { cause, details: { tokenEndpoint: tokenUrl, grantType: params.mode } },
+      { cause, retryable: true, details: { tokenEndpoint: tokenUrl, grantType: params.mode } },
     );
   }
 
@@ -332,11 +348,24 @@ async function postTokenEndpoint(params: {
         details: { error: errCode },
       });
     }
+    const isTransient = response.status === 429 || response.status >= 500;
+    const isPermanentGrantFailure =
+      !isTransient &&
+      (response.status === 400 || response.status === 401) &&
+      (errCode === 'invalid_grant' ||
+        errCode === 'invalid_token' ||
+        errCode === 'unauthorized_client' ||
+        errCode === undefined);
     throw new McpAuthError(
-      params.mode === 'refresh_token' ? 'TOKEN_EXPIRED' : 'AUTH_DENIED',
+      isTransient
+        ? 'AUTH_DISCOVERY_FAILED'
+        : params.mode === 'refresh_token' && isPermanentGrantFailure
+          ? 'TOKEN_EXPIRED'
+          : 'AUTH_DENIED',
       errDesc,
       {
         statusCode: response.status,
+        retryable: isTransient,
         details: { error: errCode },
       },
     );
@@ -344,9 +373,9 @@ async function postTokenEndpoint(params: {
 
   if (typeof payload.access_token !== 'string' || payload.access_token.trim() === '') {
     throw new McpAuthError(
-      params.mode === 'refresh_token' ? 'TOKEN_EXPIRED' : 'AUTH_DENIED',
+      'AUTH_DISCOVERY_FAILED',
       'OAuth token response is missing access_token.',
-      { statusCode: response.status },
+      { statusCode: response.status, retryable: true },
     );
   }
 
@@ -670,7 +699,9 @@ export class OAuthClient {
       } catch (err) {
         if (
           err instanceof McpAuthError &&
-          (err.code === 'TOKEN_EXPIRED' || err.code === 'AUTH_DENIED')
+          !err.retryable &&
+          (err.code === 'TOKEN_EXPIRED' || err.code === 'AUTH_DENIED') &&
+          (err.statusCode === 400 || err.statusCode === 401)
         ) {
           await this.tokenStore.delete(storeKey);
         }

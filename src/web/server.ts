@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -185,6 +186,70 @@ function parseOptionalYearQuery(raw: string | null): number | undefined {
   return year;
 }
 
+function getLocalInterfaceHosts(): Set<string> {
+  const hosts = new Set<string>();
+  const interfaces = os.networkInterfaces();
+  for (const entries of Object.values(interfaces)) {
+    if (!entries) continue;
+    for (const info of entries) {
+      if (info.address) {
+        const lower = info.address.toLowerCase();
+        hosts.add(lower);
+        hosts.add(formatHostForUrl(lower).toLowerCase());
+      }
+    }
+  }
+  return hosts;
+}
+
+function parseReportFormatQuery(raw: string | null): ReportFormat {
+  const normalized = (raw ?? 'json').trim().toLowerCase();
+  if (
+    normalized === 'json' ||
+    normalized === 'markdown' ||
+    normalized === 'csv' ||
+    normalized === 'html'
+  ) {
+    return normalized;
+  }
+  throw new ReportError(
+    'REPORT_FORMAT_INVALID',
+    `Unsupported report format "${raw ?? ''}". Expected json, markdown, csv, or html.`,
+  );
+}
+
+function sendFormattedReport(
+  res: http.ServerResponse,
+  format: ReportFormat,
+  filenameStem: string,
+  formatted: string,
+  download: boolean,
+): void {
+  const extMap: Record<ReportFormat, { type: string; ext: string }> = {
+    json: { type: 'application/json; charset=utf-8', ext: 'json' },
+    markdown: { type: 'text/markdown; charset=utf-8', ext: 'md' },
+    csv: { type: 'text/csv; charset=utf-8', ext: 'csv' },
+    html: { type: 'text/html; charset=utf-8', ext: 'html' },
+  };
+  const meta = extMap[format];
+  const filename = `${filenameStem}.${meta.ext}`;
+
+  setSecurityHeaders(res, false);
+  if (format === 'html') {
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Content-Security-Policy', REPORT_HTML_CSP_HEADER);
+  }
+  res.setHeader('Content-Type', meta.type);
+  res.setHeader('Cache-Control', 'no-store');
+  if (download || format === 'csv' || format === 'markdown') {
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  } else {
+    res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+  }
+  res.writeHead(200);
+  res.end(formatted);
+}
+
 function isAllowedHostHeader(
   rawHostHeader: string | undefined,
   configuredHost: string,
@@ -203,11 +268,11 @@ function isAllowedHostHeader(
   const reqHostname = parsed.hostname.toLowerCase();
   const normalizedConfigured = configuredHost.trim().toLowerCase();
   const allowedHosts = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
-  if (
-    normalizedConfigured !== '' &&
-    normalizedConfigured !== '0.0.0.0' &&
-    normalizedConfigured !== '::'
-  ) {
+  if (normalizedConfigured === '0.0.0.0' || normalizedConfigured === '::') {
+    for (const ifaceHost of getLocalInterfaceHosts()) {
+      allowedHosts.add(ifaceHost);
+    }
+  } else if (normalizedConfigured !== '') {
     allowedHosts.add(normalizedConfigured);
     allowedHosts.add(formatHostForUrl(normalizedConfigured).toLowerCase());
   }
@@ -560,9 +625,10 @@ export function createWebServer(
     if (activeConfig.oauthRedirectUri && activeConfig.oauthRedirectUri.trim() !== '') {
       return activeConfig.oauthRedirectUri.trim();
     }
-    const host = formatHostForUrl(activeConfig.serverHost);
     const port = getPort();
-    return `http://${host}:${port}/api/auth/callback`;
+    // RFC 8252 / Bevy OAuth DCR rejects non-loopback http:// redirect URIs (e.g. LAN IPs).
+    // Always default to 127.0.0.1 unless the user configured an explicit oauthRedirectUri (e.g. https://).
+    return `http://127.0.0.1:${port}/api/auth/callback`;
   };
 
   const buildHealthPayload = async (): Promise<{
@@ -572,14 +638,24 @@ export function createWebServer(
     mcpEndpoint: string | null;
     authenticated: boolean;
     hasOrganizerSession: boolean;
+    grantedScopes: string[];
     redirectUri: string;
   }> => {
     let authenticated = false;
     let resolvedMcpEndpoint = activeConfig.mcpEndpoint ?? null;
+    let grantedScopes: string[] = [];
     if (activeConfig.communityUrl || activeConfig.mcpEndpoint) {
       try {
         const token = await oauthClient.getValidAccessToken();
         authenticated = Boolean(token);
+        if (authenticated) {
+          const stored = await oauthClient.getStoredToken().catch(() => null);
+          if (stored && typeof stored.scope === 'string' && stored.scope.trim() !== '') {
+            grantedScopes = Array.from(
+              new Set(stored.scope.split(/\s+/).map((s) => s.trim()).filter(Boolean)),
+            ).sort();
+          }
+        }
         if (!resolvedMcpEndpoint) {
           resolvedMcpEndpoint = await oauthClient.resolveEndpoint().catch(() => null);
         }
@@ -594,7 +670,26 @@ export function createWebServer(
       mcpEndpoint: resolvedMcpEndpoint,
       authenticated,
       hasOrganizerSession: Boolean(activeConfig.organizerSessionId),
+      grantedScopes,
       redirectUri: getEffectiveRedirectUri(),
+    };
+  };
+
+  const requireOrganizerAuth = async (): Promise<{
+    sessionId?: string;
+    oauthAccessToken?: string | null;
+  }> => {
+    const sessionId = activeConfig.organizerSessionId?.trim() || undefined;
+    const oauthAccessToken = await oauthClient.getValidAccessToken().catch(() => null);
+    if (!sessionId && !oauthAccessToken) {
+      throw new McpAuthError(
+        'AUTH_REQUIRED',
+        'Organizer REST endpoint requires either a Bevy OAuth sign-in token or an organizer sessionid cookie.',
+      );
+    }
+    return {
+      ...(sessionId ? { sessionId } : {}),
+      ...(oauthAccessToken ? { oauthAccessToken } : {}),
     };
   };
 
@@ -714,6 +809,22 @@ export function createWebServer(
       }
       if (method === 'GET' && pathname === '/app.js') {
         await serveStaticFile(res, 'app.js', 'application/javascript; charset=utf-8');
+        return;
+      }
+      const allowedModules = new Map<string, string>([
+        ['/modules/dom.js', 'modules/dom.js'],
+        ['/modules/svg-charts.js', 'modules/svg-charts.js'],
+        ['/modules/mcp-catalog.js', 'modules/mcp-catalog.js'],
+      ]);
+      const moduleRelPath = allowedModules.get(pathname);
+      if (method === 'GET' && moduleRelPath) {
+        await serveStaticFile(res, moduleRelPath, 'application/javascript; charset=utf-8');
+        return;
+      }
+      if (method === 'GET' && pathname === '/favicon.ico') {
+        setSecurityHeaders(res, false);
+        res.writeHead(204);
+        res.end();
         return;
       }
 
@@ -893,6 +1004,7 @@ export function createWebServer(
             error: errorParam,
             errorDescription,
           });
+          workflowService.clearToolCache?.();
           sendHtmlResponse(
             res,
             200,
@@ -915,6 +1027,105 @@ export function createWebServer(
         return;
       }
 
+      if (method === 'POST' && pathname === '/api/auth/complete') {
+        const csrf = validatePostCsrf(req);
+        if (!csrf.ok) {
+          sendJsonResponse(res, csrf.status, {
+            error: { code: csrf.code, message: csrf.message },
+          });
+          return;
+        }
+        cleanupExpiredLogins();
+        const body = await readJsonBody(req);
+        const rawCallback = typeof body.callbackUrl === 'string' ? body.callbackUrl.trim() : '';
+        if (!rawCallback) {
+          sendJsonResponse(res, 400, {
+            error: { code: 'CONFIG_INVALID', message: 'Paste the full OAuth callback URL to complete sign-in.' },
+          });
+          return;
+        }
+        let parsedCb: URL;
+        try {
+          parsedCb = new URL(rawCallback);
+        } catch {
+          sendJsonResponse(res, 400, {
+            error: { code: 'CONFIG_INVALID', message: 'Invalid callback URL. Paste the entire URL from the browser address bar.' },
+          });
+          return;
+        }
+        const state = parsedCb.searchParams.get('state') ?? '';
+        const code = parsedCb.searchParams.get('code') ?? undefined;
+        const errorParam = parsedCb.searchParams.get('error') ?? undefined;
+        const errorDescription = parsedCb.searchParams.get('error_description') ?? undefined;
+
+        const cookies = parseCookies(req.headers.cookie);
+        const cookieBinding = cookies.get(OAUTH_BIND_COOKIE) ?? '';
+        const clearCookieHeader = `${OAUTH_BIND_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`;
+
+        if (!state) {
+          sendJsonResponse(
+            res,
+            400,
+            { error: { code: 'AUTH_STATE_MISMATCH', message: 'Callback URL is missing the OAuth state parameter.' } },
+            { 'Set-Cookie': clearCookieHeader },
+          );
+          return;
+        }
+
+        const entry = pendingLogins.get(state);
+        pendingLogins.delete(state);
+
+        if (!entry || Date.now() > entry.expiresAt) {
+          sendJsonResponse(
+            res,
+            403,
+            { error: { code: 'AUTH_STATE_MISMATCH', message: 'OAuth state is invalid, expired, or already consumed. Start sign-in again.' } },
+            { 'Set-Cookie': clearCookieHeader },
+          );
+          return;
+        }
+
+        if (!cookieBinding || !constantTimeEquals(cookieBinding, entry.bindingToken)) {
+          sendJsonResponse(
+            res,
+            403,
+            { error: { code: 'AUTH_STATE_MISMATCH', message: 'Browser login session binding cookie is missing or invalid. Start sign-in from this browser tab.' } },
+            { 'Set-Cookie': clearCookieHeader },
+          );
+          return;
+        }
+
+        try {
+          const tokenRecord = await oauthClient.completeWebAuth(entry.pendingAuth, {
+            code,
+            state,
+            error: errorParam,
+            errorDescription,
+          });
+          workflowService.clearToolCache?.();
+          sendJsonResponse(
+            res,
+            200,
+            {
+              ok: true,
+              authenticated: true,
+              mcpEndpoint: tokenRecord.mcpEndpoint,
+              health: await buildHealthPayload(),
+            },
+            { 'Set-Cookie': clearCookieHeader },
+          );
+        } catch (err) {
+          const mapped = mapErrorToStatus(err);
+          sendJsonResponse(
+            res,
+            mapped.status,
+            { error: { code: mapped.code, message: mapped.message } },
+            { 'Set-Cookie': clearCookieHeader },
+          );
+        }
+        return;
+      }
+
       if (method === 'POST' && pathname === '/api/auth/logout') {
         const csrf = validatePostCsrf(req);
         if (!csrf.ok) {
@@ -928,6 +1139,7 @@ export function createWebServer(
           await oauthClient.clearStoredToken();
         }
         await mcpClient.close().catch(() => undefined);
+        workflowService.clearToolCache?.();
         sendJsonResponse(res, 200, { ok: true, authenticated: false });
         return;
       }
@@ -1022,11 +1234,141 @@ export function createWebServer(
         return;
       }
 
+      // Authenticated Organizer REST Routes (/api/organizer/*)
+      const orgTicketsMatch = /^\/api\/organizer\/events\/([^/]+)\/tickets$/.exec(pathname);
+      if (method === 'GET' && orgTicketsMatch) {
+        assertCommunityUrl(activeConfig);
+        const eventId = decodeURIComponent(orgTicketsMatch[1]!);
+        const auth = await requireOrganizerAuth();
+        const tickets = await organizerApiClient.getEventTickets(eventId, auth);
+        sendJsonResponse(res, 200, { eventId, tickets });
+        return;
+      }
+
+      const orgDiscountsMatch = /^\/api\/organizer\/events\/([^/]+)\/discounts$/.exec(pathname);
+      if (method === 'GET' && orgDiscountsMatch) {
+        assertCommunityUrl(activeConfig);
+        const eventId = decodeURIComponent(orgDiscountsMatch[1]!);
+        const auth = await requireOrganizerAuth();
+        const discounts = await organizerApiClient.getEventDiscounts(eventId, auth);
+        sendJsonResponse(res, 200, { eventId, discounts });
+        return;
+      }
+
+      const orgCohostCandidatesMatch =
+        /^\/api\/organizer\/events\/([^/]+)\/cohost-candidates$/.exec(pathname);
+      if (method === 'GET' && orgCohostCandidatesMatch) {
+        assertCommunityUrl(activeConfig);
+        const eventId = decodeURIComponent(orgCohostCandidatesMatch[1]!);
+        const auth = await requireOrganizerAuth();
+        const chapters = await organizerApiClient.listCohostCandidateChapters(eventId, auth);
+        sendJsonResponse(res, 200, { eventId, chapters });
+        return;
+      }
+
+      const orgCohostingMatch = /^\/api\/organizer\/events\/([^/]+)\/cohosting$/.exec(pathname);
+      if (method === 'POST' && orgCohostingMatch) {
+        const csrf = validatePostCsrf(req);
+        if (!csrf.ok) {
+          sendJsonResponse(res, csrf.status, {
+            error: { code: csrf.code, message: csrf.message },
+          });
+          return;
+        }
+        assertCommunityUrl(activeConfig);
+        const eventId = decodeURIComponent(orgCohostingMatch[1]!);
+        const body = await readJsonBody(req);
+        const allowsCohosting = asOptionalBoolean(body.allowsCohosting);
+        if (allowsCohosting === undefined) {
+          throw new ConfigError(
+            'CONFIG_INVALID',
+            'cohosting requires boolean allowsCohosting.',
+          );
+        }
+        const auth = await requireOrganizerAuth();
+        const result = await organizerApiClient.setEventAllowsCohosting(
+          eventId,
+          allowsCohosting,
+          auth,
+        );
+        sendJsonResponse(res, 200, result);
+        return;
+      }
+
+      const orgCohostsMatch = /^\/api\/organizer\/events\/([^/]+)\/cohosts$/.exec(pathname);
+      if (method === 'POST' && orgCohostsMatch) {
+        const csrf = validatePostCsrf(req);
+        if (!csrf.ok) {
+          sendJsonResponse(res, csrf.status, {
+            error: { code: csrf.code, message: csrf.message },
+          });
+          return;
+        }
+        assertCommunityUrl(activeConfig);
+        const eventId = decodeURIComponent(orgCohostsMatch[1]!);
+        const body = await readJsonBody(req);
+        const auth = await requireOrganizerAuth();
+
+        if (body.addAll === true) {
+          const result = await organizerApiClient.addAllChaptersAsCohosts(eventId, auth);
+          sendJsonResponse(res, 200, result);
+          return;
+        }
+
+        const rawChapterIds = Array.isArray(body.chapterIds) ? body.chapterIds : [];
+        const chapterIds = rawChapterIds
+          .map((item) => asOptionalId(item))
+          .filter((item): item is string | number => item !== undefined);
+        if (chapterIds.length === 0) {
+          throw new ConfigError(
+            'CONFIG_INVALID',
+            'cohosts requires chapterIds (non-empty array) or addAll: true.',
+          );
+        }
+        const result = await organizerApiClient.addCohostChapters(eventId, chapterIds, auth);
+        sendJsonResponse(res, 200, result);
+        return;
+      }
+
       // MCP Routes
       if (method === 'GET' && pathname === '/api/mcp/tools') {
         assertCommunityUrl(activeConfig);
         const tools = await workflowService.listTools(true);
         sendJsonResponse(res, 200, { tools });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/mcp/my-chapters') {
+        assertCommunityUrl(activeConfig);
+        const chapters = await workflowService.getMyChapters();
+        sendJsonResponse(res, 200, { chapters, source: 'mcp' });
+        return;
+      }
+
+      const mcpToolCallMatch = /^\/api\/mcp\/tools\/([^/]+)\/call$/.exec(pathname);
+      if (method === 'POST' && mcpToolCallMatch) {
+        const csrf = validatePostCsrf(req);
+        if (!csrf.ok) {
+          sendJsonResponse(res, csrf.status, {
+            error: { code: csrf.code, message: csrf.message },
+          });
+          return;
+        }
+        assertCommunityUrl(activeConfig);
+        const toolName = decodeURIComponent(mcpToolCallMatch[1]!);
+        const body = await readJsonBody(req);
+        let args: Record<string, unknown> = {};
+        if (body.args !== undefined) {
+          if (!body.args || typeof body.args !== 'object' || Array.isArray(body.args)) {
+            throw new ConfigError(
+              'CONFIG_INVALID',
+              'Tool call "args" must be a JSON object.',
+            );
+          }
+          args = body.args as Record<string, unknown>;
+        }
+        const result = await workflowService.callToolByName(toolName, args);
+        sendJsonResponse(res, 200, { toolName, result });
         return;
       }
 
@@ -1222,6 +1564,62 @@ export function createWebServer(
           return;
         }
 
+        if (workflow === 'my-chapters') {
+          const chapters = await workflowService.getMyChapters();
+          sendJsonResponse(res, 200, { chapters, source: 'mcp' });
+          return;
+        }
+
+        if (workflow === 'update-event') {
+          const eventId = asOptionalId(body.eventId);
+          if (eventId === undefined) {
+            throw new ConfigError('CONFIG_INVALID', 'update-event requires eventId.');
+          }
+          const updated = await workflowService.updateChapterEvent({
+            eventId,
+            title: asOptionalString(body.title),
+            description: asOptionalString(body.description),
+            startDate: asOptionalString(body.startDate),
+            endDate: asOptionalString(body.endDate),
+            status: asOptionalString(body.status),
+            isVirtual: asOptionalBoolean(body.isVirtual),
+            allowsCohosting: asOptionalBoolean(body.allowsCohosting),
+            eventType: asOptionalString(body.eventType),
+          });
+          sendJsonResponse(res, 200, updated);
+          return;
+        }
+
+        if (workflow === 'recordings') {
+          const eventId = asOptionalId(body.eventId);
+          if (eventId === undefined) {
+            throw new ConfigError('CONFIG_INVALID', 'recordings requires eventId.');
+          }
+          const recordings = await workflowService.getEventRecordings(eventId);
+          sendJsonResponse(res, 200, { eventId, recordings });
+          return;
+        }
+
+        if (workflow === 'analytics-dashboard') {
+          const dashboard = asOptionalId(body.dashboard ?? body.slug ?? body.id);
+          if (dashboard === undefined) {
+            const dashboards = await workflowService.listAnalyticsDashboards(
+              asOptionalId(body.chapterId),
+            );
+            sendJsonResponse(res, 200, { dashboards });
+            return;
+          }
+          const data = await workflowService.getAnalyticsDashboard(dashboard);
+          sendJsonResponse(res, 200, data);
+          return;
+        }
+
+        if (workflow === 'moderation-counts') {
+          const counts = await workflowService.getModerationCounts();
+          sendJsonResponse(res, 200, counts);
+          return;
+        }
+
         sendJsonResponse(res, 404, {
           error: {
             code: 'UNKNOWN_WORKFLOW',
@@ -1236,7 +1634,7 @@ export function createWebServer(
       if (method === 'GET' && eventReportMatch) {
         assertCommunityUrl(activeConfig);
         const eventId = decodeURIComponent(eventReportMatch[1]!);
-        const format = (reqUrl.searchParams.get('format') ?? 'json').toLowerCase() as ReportFormat;
+        const format = parseReportFormatQuery(reqUrl.searchParams.get('format'));
         const includeMcp = parseOptionalBoolQuery(reqUrl.searchParams.get('includeMcp')) ?? false;
         const download = parseOptionalBoolQuery(reqUrl.searchParams.get('download')) ?? false;
 
@@ -1253,30 +1651,13 @@ export function createWebServer(
           includeMcp,
         });
         const formatted = formatEventReport(report, format);
-
-        const extMap: Record<ReportFormat, { type: string; ext: string }> = {
-          json: { type: 'application/json; charset=utf-8', ext: 'json' },
-          markdown: { type: 'text/markdown; charset=utf-8', ext: 'md' },
-          csv: { type: 'text/csv; charset=utf-8', ext: 'csv' },
-          html: { type: 'text/html; charset=utf-8', ext: 'html' },
-        };
-        const meta = extMap[format];
-        const filename = `event-${sanitizeFilenameSegment(eventId)}-report.${meta.ext}`;
-
-        setSecurityHeaders(res, false);
-        if (format === 'html') {
-          res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-          res.setHeader('Content-Security-Policy', REPORT_HTML_CSP_HEADER);
-        }
-        res.setHeader('Content-Type', meta.type);
-        res.setHeader('Cache-Control', 'no-store');
-        if (download || format === 'csv' || format === 'markdown') {
-          res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-        } else {
-          res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
-        }
-        res.writeHead(200);
-        res.end(formatted);
+        sendFormattedReport(
+          res,
+          format,
+          `event-${sanitizeFilenameSegment(eventId)}-report`,
+          formatted,
+          download,
+        );
         return;
       }
 
@@ -1284,45 +1665,33 @@ export function createWebServer(
       if (method === 'GET' && chapterReportMatch) {
         assertCommunityUrl(activeConfig);
         const chapter = decodeURIComponent(chapterReportMatch[1]!);
-        const format = (reqUrl.searchParams.get('format') ?? 'json').toLowerCase() as ReportFormat;
+        const format = parseReportFormatQuery(reqUrl.searchParams.get('format'));
         const includeMcp = parseOptionalBoolQuery(reqUrl.searchParams.get('includeMcp')) ?? false;
         const download = parseOptionalBoolQuery(reqUrl.searchParams.get('download')) ?? false;
         const year = parseOptionalYearQuery(reqUrl.searchParams.get('year'));
 
+        const oauthAccessToken = includeMcp
+          ? await oauthClient.getValidAccessToken().catch(() => null)
+          : null;
         const report = await buildChapterReport({
           config: activeConfig,
           chapterRef: chapter,
           publicClient,
           workflowService: includeMcp ? workflowService : undefined,
+          organizerApiClient,
+          oauthAccessToken,
           includeMcp,
           year,
         });
         const formatted = formatChapterReport(report, format);
-
-        const extMap: Record<ReportFormat, { type: string; ext: string }> = {
-          json: { type: 'application/json; charset=utf-8', ext: 'json' },
-          markdown: { type: 'text/markdown; charset=utf-8', ext: 'md' },
-          csv: { type: 'text/csv; charset=utf-8', ext: 'csv' },
-          html: { type: 'text/html; charset=utf-8', ext: 'html' },
-        };
-        const meta = extMap[format];
         const yearSuffix = year !== undefined ? `-${year}` : '';
-        const filename = `chapter-${sanitizeFilenameSegment(chapter)}${yearSuffix}-report.${meta.ext}`;
-
-        setSecurityHeaders(res, false);
-        if (format === 'html') {
-          res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-          res.setHeader('Content-Security-Policy', REPORT_HTML_CSP_HEADER);
-        }
-        res.setHeader('Content-Type', meta.type);
-        res.setHeader('Cache-Control', 'no-store');
-        if (download || format === 'csv' || format === 'markdown') {
-          res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-        } else {
-          res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
-        }
-        res.writeHead(200);
-        res.end(formatted);
+        sendFormattedReport(
+          res,
+          format,
+          `chapter-${sanitizeFilenameSegment(chapter)}${yearSuffix}-report`,
+          formatted,
+          download,
+        );
         return;
       }
 

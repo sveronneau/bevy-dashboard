@@ -520,6 +520,26 @@ describe('M5 Web Server, Security & Organizer Dashboard', () => {
     assert.ok(reportsFormMatch);
     assert.ok(!/<form\b/i.test(reportsFormMatch[0].slice('<form id="form-reports"'.length)));
     assert.match(htmlText, /<dialog id="detail-dialog" closedby="any"/);
+    assert.match(htmlText, /<dialog id="chapter-picker-dialog" closedby="any"/);
+    assert.match(htmlText, /<dialog id="mcp-tool-runner-dialog" closedby="any"/);
+    assert.match(htmlText, /<dialog id="confirm-action-dialog" closedby="any"/);
+    assert.match(htmlText, /id="form-mcp-update-event"/);
+    assert.match(htmlText, /id="form-mcp-recordings"/);
+    assert.match(htmlText, /id="form-mcp-analytics-dashboard"/);
+    assert.match(htmlText, /id="btn-mcp-moderation-counts"/);
+    assert.match(htmlText, /id="btn-mcp-my-chapters"/);
+    assert.match(htmlText, /id="form-org-rest"/);
+    assert.match(htmlText, /class="banner-region"/);
+    assert.match(htmlText, /id="onboarding-gate"/);
+    assert.match(htmlText, /id="gate-step-auth"/);
+    assert.match(htmlText, /id="gate-step-chapter"/);
+    assert.match(htmlText, /id="btn-gate-oauth-login"/);
+    assert.match(htmlText, /id="gate-chapter-input"/);
+    assert.match(htmlText, /id="mcp-auth-callout"/);
+    assert.match(htmlText, /id="report-event-search-status"/);
+    assert.match(htmlText, /id="btn-report-clear-selection"/);
+    assert.match(htmlText, /id="cfg-session-hint"/);
+    assert.match(htmlText, /id="btn-hero-toggle"/);
     assert.ok(!/role="dialog"|aria-modal/i.test(htmlText));
 
     const cssRes = await fetch(`${baseUrl}/styles.css`);
@@ -529,6 +549,11 @@ describe('M5 Web Server, Security & Organizer Dashboard', () => {
     assert.match(cssText, /color-scheme:\s*light dark/);
     assert.match(cssText, /dialog:modal[\s\S]*overscroll-behavior:\s*contain/);
     assert.match(cssText, /dialog::backdrop[\s\S]*overflow:\s*hidden[\s\S]*overscroll-behavior:\s*contain/);
+    assert.match(cssText, /100dvh/);
+    assert.match(cssText, /\.banner\[hidden\]/);
+    assert.match(cssText, /\.badge-err/);
+    assert.match(cssText, /input\[type="checkbox"\][\s\S]*flex:\s*none/);
+    assert.match(cssText, /\.svg-series-history/);
     assert.match(cssText, /:user-invalid/);
     assert.ok(!/body:has\(dialog\[open\]\)/.test(cssText));
     assert.ok(!/html\s*\{\s*font-size:/.test(cssText));
@@ -537,15 +562,36 @@ describe('M5 Web Server, Security & Organizer Dashboard', () => {
     assert.equal(jsRes.status, 200);
     assert.equal(jsRes.headers.get('x-content-type-options'), 'nosniff');
     const jsText = await jsRes.text();
-    assert.match(jsText, /renderSafeHtmlReport/);
-    assert.match(jsText, /new DOMParser\(\)/);
-    assert.match(jsText, /createNestedReportTabs/);
-    assert.match(jsText, /Interactive What-If Simulator/);
-    assert.match(jsText, /closedBy/);
-    assert.match(jsText, /event\.isComposing/);
-    assert.match(jsText, /aria-invalid/);
-    assert.ok(!/\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/.test(jsText));
-    assert.ok(!/setAttribute\(\s*['"]style['"]/.test(jsText));
+    assert.match(jsText, /from '\.\/modules\/dom\.js'/);
+    assert.match(jsText, /from '\.\/modules\/svg-charts\.js'/);
+    assert.match(jsText, /from '\.\/modules\/mcp-catalog\.js'/);
+
+    const moduleTexts: string[] = [jsText];
+    for (const modPath of ['/modules/dom.js', '/modules/svg-charts.js', '/modules/mcp-catalog.js']) {
+      const modRes = await fetch(`${baseUrl}${modPath}`);
+      assert.equal(modRes.status, 200, `Expected 200 for ${modPath}`);
+      assert.equal(modRes.headers.get('x-content-type-options'), 'nosniff');
+      assert.match(modRes.headers.get('content-type') ?? '', /application\/javascript/);
+      moduleTexts.push(await modRes.text());
+    }
+    const combinedJs = moduleTexts.join('\n');
+    assert.match(combinedJs, /renderSafeHtmlReport/);
+    assert.match(combinedJs, /new DOMParser\(\)/);
+    assert.match(combinedJs, /createNestedReportTabs/);
+    assert.match(combinedJs, /Interactive What-If Simulator/);
+    assert.match(combinedJs, /withBusyAction/);
+    assert.match(combinedJs, /URL\.createObjectURL/);
+    assert.match(combinedJs, /SAFE_SVG_CLASSES/);
+    assert.match(combinedJs, /resolveSessionChapterMetadata/);
+    assert.match(combinedJs, /closedBy/);
+    assert.match(combinedJs, /confirmActionDialog\.addEventListener\('close'/);
+    assert.match(combinedJs, /safeSvgChild\.nodeType === Node\.ELEMENT_NODE/);
+    assert.match(combinedJs, /const hasMore = Boolean\(data\.next\);/);
+    assert.match(combinedJs, /event\.isComposing/);
+    assert.match(combinedJs, /aria-invalid/);
+    assert.ok(!/\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/.test(combinedJs));
+    assert.ok(!/setAttribute\(\s*['"]style['"]/.test(combinedJs));
+    assert.ok(!/\.style\.[a-zA-Z_$]/.test(combinedJs));
   });
 
   it('serves /api/health without communityUrl, sanitizes /api/config, and resolves dynamic oauthRedirectUri', async () => {
@@ -1188,5 +1234,231 @@ describe('M5 Web Server, Security & Organizer Dashboard', () => {
     };
     assert.equal(clearJson.config.hasOrganizerSession, false);
     assert.equal(clearJson.health.hasOrganizerSession, false);
+  });
+
+  it('defaults oauthRedirectUri to 127.0.0.1 for LAN hosts and supports POST /api/auth/complete with Login-CSRF checks', async () => {
+    const mcpSrv = await startMcpServer();
+    const tokenStore = new MemoryTokenStore();
+    const config = await loadConfig({
+      cwd: await makeTempDir(),
+      env: {
+        BEVY_COMMUNITY_URL: mcpSrv.communityUrl,
+        BEVY_OAUTH_CLIENT_ID: 'lan-client',
+      },
+    });
+    config.serverPort = 0;
+
+    // 1. Verify getEffectiveRedirectUri() falls back to 127.0.0.1 even when serverHost is a LAN IP
+    const lanHandle = createWebServer(
+      { ...config, serverHost: '192.0.2.10', serverPort: 3847 },
+      { tokenStore: new MemoryTokenStore() },
+    );
+    assert.equal(
+      lanHandle.getEffectiveRedirectUri(),
+      'http://127.0.0.1:3847/api/auth/callback',
+    );
+
+    // 2. Verify POST /api/auth/complete enforces binding cookie, single-use state, and completes OAuth
+    const { baseUrl } = await startWebServer(config, { tokenStore });
+
+    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(loginRes.status, 200);
+    const cookiePair = (loginRes.headers.get('set-cookie') ?? '').split(';')[0]!;
+    const loginJson = (await loginRes.json()) as { authorizationUrl: string };
+    const authzRes = await fetch(loginJson.authorizationUrl, { redirect: 'manual' });
+    const callbackUrl = authzRes.headers.get('location')!;
+
+    // Reject missing binding cookie (and consume state)
+    const missingCookieRes = await fetch(`${baseUrl}/api/auth/complete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ callbackUrl }),
+    });
+    assert.equal(missingCookieRes.status, 403);
+
+    // Fresh login + valid binding cookie -> 200 and authenticated: true
+    const login2Res = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    const cookie2 = (login2Res.headers.get('set-cookie') ?? '').split(';')[0]!;
+    const login2Json = (await login2Res.json()) as { authorizationUrl: string };
+    const authz2 = await fetch(login2Json.authorizationUrl, { redirect: 'manual' });
+    const callback2Url = authz2.headers.get('location')!;
+
+    const completeRes = await fetch(`${baseUrl}/api/auth/complete`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookie2,
+      },
+      body: JSON.stringify({ callbackUrl: callback2Url }),
+    });
+    assert.equal(completeRes.status, 200);
+    const completeJson = (await completeRes.json()) as {
+      ok: boolean;
+      authenticated: boolean;
+      health: { authenticated: boolean };
+    };
+    assert.equal(completeJson.ok, true);
+    assert.equal(completeJson.authenticated, true);
+    assert.equal(completeJson.health.authenticated, true);
+
+    // Replay consumed state -> 403
+    const replayRes = await fetch(`${baseUrl}/api/auth/complete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie2 },
+      body: JSON.stringify({ callbackUrl: callback2Url }),
+    });
+    assert.equal(replayRes.status, 403);
+    assert.ok(cookiePair.startsWith('bevy_oauth_bind='));
+  });
+
+  it('exposes grantedScopes on /api/health, GET /api/mcp/my-chapters, generic MCP tool runner, new workflows, and /api/organizer/* routes', async () => {
+    const pubSrv = await startPublicServer();
+    const mcpSrv = await startMcpServer();
+    const tokenStore = new MemoryTokenStore();
+    await seedMcpToken(tokenStore, mcpSrv, pubSrv.baseUrl, 'full-client');
+
+    const config = await loadConfig({
+      env: {
+        BEVY_COMMUNITY_URL: pubSrv.baseUrl,
+        BEVY_MCP_ENDPOINT: mcpSrv.mcpEndpoint,
+        BEVY_OAUTH_CLIENT_ID: 'full-client',
+      },
+    });
+    config.serverPort = 0;
+
+    // 1. Authenticated web server with stubbed organizer client
+    const stubOrganizer = {
+      fetchEventAnalyticsData: async () => null,
+      listCohostCandidateChapters: async () => [{ id: 102, title: 'GDG Ottawa', slug: 'gdg-ottawa' }],
+      setEventAllowsCohosting: async (eventId: string | number, allowsCohosting: boolean) => ({
+        eventId,
+        allowsCohosting,
+      }),
+      addCohostChapters: async (eventId: string | number, chapterIds: Array<string | number>) => ({
+        eventId,
+        addedChapters: chapterIds,
+      }),
+      addAllChaptersAsCohosts: async (eventId: string | number) => ({
+        eventId,
+        addedAll: true,
+      }),
+      getEventTickets: async () => [{ id: 1, title: 'GA', price: 0, capacity: 100, available: 50, sold: 50, visible: true, accessCodeRequired: false }],
+      getEventDiscounts: async () => [{ id: 9, code: 'FREE100', discountPct: 100, totalCount: 10, availableCount: 5, usedCount: 5 }],
+    };
+
+    const { baseUrl } = await startWebServer(config, {
+      tokenStore,
+      organizerApiClient: stubOrganizer as never,
+    });
+
+    // /api/health includes grantedScopes without leaking tokens
+    const healthRes = await fetch(`${baseUrl}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const healthBody = await healthRes.text();
+    assert.ok(!healthBody.includes('atk_'));
+    const health = JSON.parse(healthBody) as { authenticated: boolean; grantedScopes: string[] };
+    assert.equal(health.authenticated, true);
+    assert.ok(Array.isArray(health.grantedScopes));
+    assert.ok(health.grantedScopes.length > 0);
+
+    // GET /api/mcp/my-chapters
+    const myChRes = await fetch(`${baseUrl}/api/mcp/my-chapters`);
+    assert.equal(myChRes.status, 200);
+    const myChJson = (await myChRes.json()) as { chapters: Array<{ id: number; role?: string }>; source: string };
+    assert.equal(myChJson.source, 'mcp');
+    assert.equal(myChJson.chapters[0]?.id, 42);
+
+    // Generic tool runner CSRF + unknown tool + valid tool
+    const badCsrf = await fetch(`${baseUrl}/api/mcp/tools/get_forum_moderation_counts/call`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+      body: JSON.stringify({ args: {} }),
+    });
+    assert.equal(badCsrf.status, 403);
+
+    const unknownTool = await fetch(`${baseUrl}/api/mcp/tools/not_a_real_tool/call`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ args: {} }),
+    });
+    assert.equal(unknownTool.status, 404);
+
+    const validTool = await fetch(`${baseUrl}/api/mcp/tools/get_forum_moderation_counts/call`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ args: {} }),
+    });
+    assert.equal(validTool.status, 200);
+
+    // New dedicated workflows
+    const postWorkflow = (name: string, body: Record<string, unknown>) =>
+      fetch(`${baseUrl}/api/mcp/workflows/${name}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+    assert.equal((await postWorkflow('my-chapters', {})).status, 200);
+    assert.equal((await postWorkflow('update-event', { eventId: 101, title: 'Updated' })).status, 200);
+    assert.equal((await postWorkflow('recordings', { eventId: 101 })).status, 200);
+    assert.equal((await postWorkflow('analytics-dashboard', {})).status, 200);
+    assert.equal((await postWorkflow('analytics-dashboard', { dashboard: 'event-overview' })).status, 200);
+    assert.equal((await postWorkflow('moderation-counts', {})).status, 200);
+
+    // /api/organizer/* authenticated routes
+    assert.equal((await fetch(`${baseUrl}/api/organizer/events/5001/tickets`)).status, 200);
+    assert.equal((await fetch(`${baseUrl}/api/organizer/events/5001/discounts`)).status, 200);
+    assert.equal((await fetch(`${baseUrl}/api/organizer/events/5001/cohost-candidates`)).status, 200);
+    assert.equal(
+      (await fetch(`${baseUrl}/api/organizer/events/5001/cohosting`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ allowsCohosting: true }),
+      })).status,
+      200,
+    );
+    assert.equal(
+      (await fetch(`${baseUrl}/api/organizer/events/5001/cohosts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chapterIds: [102] }),
+      })).status,
+      200,
+    );
+    assert.equal(
+      (await fetch(`${baseUrl}/api/organizer/events/5001/cohosts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ addAll: true }),
+      })).status,
+      200,
+    );
+    // CSRF rejection on organizer POST
+    assert.equal(
+      (await fetch(`${baseUrl}/api/organizer/events/5001/cohosting`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'cross-site' },
+        body: JSON.stringify({ allowsCohosting: false }),
+      })).status,
+      403,
+    );
+
+    // 2. Unauthenticated server rejects /api/organizer/* with 401
+    const unauthCfg = await loadConfig({
+      cwd: await makeTempDir(),
+      env: { BEVY_COMMUNITY_URL: pubSrv.baseUrl },
+    });
+    unauthCfg.serverPort = 0;
+    const unauthSrv = await startWebServer(unauthCfg, { tokenStore: new MemoryTokenStore() });
+    assert.equal((await fetch(`${unauthSrv.baseUrl}/api/organizer/events/5001/tickets`)).status, 401);
+    assert.equal((await fetch(`${unauthSrv.baseUrl}/favicon.ico`)).status, 204);
   });
 });

@@ -150,6 +150,35 @@ describe('config & validation', () => {
     assert.equal(assertCommunityUrl(cliCfg), 'https://cli.example.com');
   });
 
+  it('reads BEVY_SESSION_ID from env, ignores organizerSessionId in JSON config, and skips COMMAND_VALUE_FLAGS', async () => {
+    const cwd = await makeTempDir();
+    await writeFile(
+      path.join(cwd, 'bevy-manager.config.json'),
+      JSON.stringify({
+        communityUrl: 'https://json.example.com',
+        organizerSessionId: 'MUST_BE_IGNORED',
+      }),
+      'utf8',
+    );
+    const jsonOnly = await loadConfig({ cwd, env: {} });
+    assert.equal(jsonOnly.organizerSessionId, undefined);
+
+    const fromEnv = await loadConfig({
+      cwd,
+      env: { BEVY_SESSION_ID: 'env-session-secret' },
+    });
+    assert.equal(fromEnv.organizerSessionId, 'env-session-secret');
+    const sanitized = sanitizeConfig(fromEnv);
+    assert.equal(sanitized.hasOrganizerSession, true);
+    assert.ok(!JSON.stringify(sanitized).includes('env-session-secret'));
+
+    const skippedCmdVal = await loadConfig(
+      ['mcp', 'draft-event', '--description', '--port', '--title', 'Hello'],
+      { cwd, env: {} },
+    );
+    assert.equal(skippedCmdVal.serverPort, 3847);
+  });
+
   it('supports BEVY_CONFIG_PATH and rejects invalid or missing explicit config files', async () => {
     const cwd = await makeTempDir();
     const customPath = path.join(cwd, 'custom.json');

@@ -89,6 +89,7 @@ export class McpClient {
   private sessionId?: string;
   private initialized = false;
   private initializingPromise?: Promise<void>;
+  private reinitPromise?: Promise<void>;
   private nextRequestId = 1;
   private serverCapabilities?: Record<string, unknown>;
 
@@ -505,9 +506,16 @@ export class McpClient {
 
     if (response.status === 404 && hadSessionId) {
       if (params.allowSessionReinit) {
-        this.sessionId = undefined;
-        this.initialized = false;
-        await this.performInitialize(false);
+        if (!this.reinitPromise) {
+          this.reinitPromise = (async () => {
+            this.sessionId = undefined;
+            this.initialized = false;
+            await this.performInitialize(false);
+          })().finally(() => {
+            this.reinitPromise = undefined;
+          });
+        }
+        await this.reinitPromise;
         return this.sendPostWithAuthAndSession({
           ...params,
           allowSessionReinit: false,

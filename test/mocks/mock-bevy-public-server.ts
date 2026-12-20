@@ -384,6 +384,7 @@ export class MockBevyPublicServer {
           resolve();
         }
       });
+      srv.closeAllConnections?.();
     });
   }
 

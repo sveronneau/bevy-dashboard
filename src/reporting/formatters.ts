@@ -541,49 +541,61 @@ function htmlTextOrNa(value: string | number | boolean | null | undefined): stri
 
 const SHARED_HTML_STYLE = `:root {
   color-scheme: light dark;
-  --bg: #ffffff;
-  --surface: #f8fafc;
-  --text: #0f172a;
-  --muted: #475569;
-  --border: #cbd5e1;
-  --accent: #1d4ed8;
-  --ok-bg: #dcfce7;
-  --ok-text: #14532d;
-  --ok-border: #16a34a;
-  --warn-bg: #fef3c7;
-  --warn-border: #d97706;
-  --err-bg: #fee2e2;
-  --err-border: #dc2626;
+  --g-blue: #1a73e8;
+  --g-green: #1e8e3e;
+  --g-yellow: #f9ab00;
+  --g-red: #d93025;
+  --bg: #f8f9fa;
+  --surface: #ffffff;
+  --surface-alt: #f1f3f4;
+  --text: #202124;
+  --muted: #5f6368;
+  --border: #dadce0;
+  --accent: var(--g-blue);
+  --ok-bg: #e6f4ea;
+  --ok-text: #137333;
+  --ok-border: #1e8e3e;
+  --warn-bg: #fef7e0;
+  --warn-border: #f9ab00;
+  --err-bg: #fce8e6;
+  --err-border: #d93025;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f172a;
-    --surface: #1e293b;
-    --text: #f1f5f9;
-    --muted: #94a3b8;
-    --border: #334155;
-    --accent: #60a5fa;
-    --ok-bg: #052e16;
-    --ok-text: #bbf7d0;
-    --ok-border: #22c55e;
-    --warn-bg: #451a03;
-    --warn-border: #f59e0b;
-    --err-bg: #450a0a;
-    --err-border: #f87171;
+    --g-blue: #8ab4f8;
+    --g-green: #81c995;
+    --g-yellow: #fdd663;
+    --g-red: #f28b82;
+    --bg: #131314;
+    --surface: #1e1f20;
+    --surface-alt: #282a2c;
+    --text: #e8eaed;
+    --muted: #9aa0a6;
+    --border: #3c4043;
+    --accent: #8ab4f8;
+    --ok-bg: rgba(129, 201, 149, 0.14);
+    --ok-text: #a8dab5;
+    --ok-border: #81c995;
+    --warn-bg: rgba(253, 214, 99, 0.14);
+    --warn-border: #fdd663;
+    --err-bg: rgba(242, 139, 130, 0.14);
+    --err-border: #f28b82;
   }
 }
 body {
-  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  font-family: "Google Sans Text", "Google Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   background: var(--bg);
   color: var(--text);
   margin: 0 auto;
-  padding: 2rem 1.5rem;
-  max-width: 1100px;
+  padding: 2rem 1.5rem 3rem;
+  max-width: 1120px;
   line-height: 1.5;
+  border-top: 4px solid var(--g-blue);
 }
 h1, h2, h3 {
   margin-top: 1.5rem;
   margin-bottom: 0.65rem;
+  letter-spacing: -0.015em;
 }
 .meta {
   color: var(--muted);
@@ -594,15 +606,21 @@ table {
   border-collapse: collapse;
   margin: 0.75rem 0 1.25rem;
   background: var(--surface);
+  font-variant-numeric: tabular-nums;
 }
 th, td {
   border: 1px solid var(--border);
-  padding: 0.5rem 0.75rem;
+  padding: 0.5625rem 0.875rem;
   text-align: left;
   vertical-align: top;
 }
-th {
-  font-weight: 600;
+thead th {
+  background: var(--surface-alt);
+  font-weight: 700;
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
 }
 a {
   color: var(--accent);
@@ -611,20 +629,24 @@ a {
   border-left: 4px solid var(--warn-border);
   background: var(--warn-bg);
   padding: 0.75rem 1rem;
-  border-radius: 4px;
+  border-radius: 10px;
 }
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-  gap: 0.75rem;
-  margin: 1rem 0 1.25rem;
+  gap: 0.875rem;
+  margin: 1rem 0 1.375rem;
 }
 .kpi-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 0.75rem;
+  border-top: 3px solid var(--g-blue);
+  border-radius: 12px;
+  padding: 0.875rem 1rem;
 }
+.kpi-card:nth-child(4n+2) { border-top-color: var(--g-green); }
+.kpi-card:nth-child(4n+3) { border-top-color: var(--g-yellow); }
+.kpi-card:nth-child(4n+4) { border-top-color: var(--g-red); }
 .kpi-label {
   margin: 0;
   font-size: 0.8rem;
@@ -633,8 +655,9 @@ a {
 }
 .kpi-value {
   margin: 0.25rem 0 0;
-  font-size: 1.2rem;
+  font-size: 1.25rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .kpi-sub {
   margin: 0.2rem 0 0;
@@ -644,8 +667,8 @@ a {
 .chart-box {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 0.75rem;
+  border-radius: 12px;
+  padding: 1rem;
   margin: 0.75rem 0 1.25rem;
 }
 .chart-box svg {
@@ -656,15 +679,15 @@ a {
 .playbook-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  gap: 0.75rem;
+  gap: 0.875rem;
   margin: 0.75rem 0 1.25rem;
 }
 .playbook-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-left-width: 4px;
-  border-radius: 6px;
-  padding: 0.75rem 1rem;
+  border-radius: 12px;
+  padding: 0.875rem 1rem;
 }
 .priority-critical { border-left-color: var(--err-border); }
 .priority-high { border-left-color: var(--warn-border); }
@@ -672,12 +695,35 @@ a {
 .priority-info { border-left-color: var(--ok-border); }
 .badge-pill {
   display: inline-block;
-  padding: 0.1rem 0.45rem;
+  padding: 0.15rem 0.55rem;
   border-radius: 999px;
   font-size: 0.75rem;
   font-weight: 600;
   border: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--surface-alt);
+}
+.svg-track { fill: var(--muted); opacity: 0.28; }
+.svg-gridline { stroke: var(--muted); stroke-width: 1; opacity: 0.25; }
+.svg-axis-label { fill: currentColor; opacity: 0.78; }
+.svg-series-cap { stroke: var(--g-red); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.svg-series-cap-label { fill: var(--g-red); }
+.svg-series-history { fill: none; stroke: var(--g-blue); stroke-width: 2.5; }
+.svg-series-history-dot { fill: var(--g-blue); }
+.svg-series-conservative { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 4 4; }
+.svg-series-expected { fill: none; stroke: var(--g-green); stroke-width: 2.5; stroke-dasharray: 6 3; }
+.svg-series-optimistic { fill: none; stroke: var(--g-yellow); stroke-width: 2; stroke-dasharray: 3 3; }
+.svg-fill-info { fill: var(--g-blue); }
+.svg-fill-ok { fill: var(--g-green); }
+.svg-fill-warn { fill: var(--g-yellow); }
+.svg-fill-err { fill: var(--g-red); }
+.svg-fill-muted { fill: var(--muted); }
+@media (forced-colors: active) {
+  .svg-gridline { stroke: GrayText; }
+  .svg-track { fill: GrayText; }
+  .svg-series-history, .svg-series-expected, .svg-series-optimistic, .svg-series-cap { stroke: Highlight; }
+  .svg-series-conservative { stroke: CanvasText; }
+  .svg-series-history-dot, .svg-series-cap-label, .svg-fill-info, .svg-fill-ok, .svg-fill-warn, .svg-fill-err { fill: Highlight; }
+  .svg-fill-muted { fill: GrayText; }
 }`;
 
 function wrapHtmlDocument(title: string, bodyHtml: string): string {
@@ -697,10 +743,10 @@ ${bodyHtml}
 </html>`;
 }
 
-function buildProgressBarSvg(pct: number, fillHex: string, label: string): string {
+function buildProgressBarSvg(pct: number, fillClass: string, label: string): string {
   const clamped = Math.max(0, Math.min(100, pct));
   const widthPx = Math.round((clamped / 100) * 180);
-  return `<svg viewBox="0 0 180 12" width="180" height="12" role="img" aria-label="${escapeHtml(label)}"><rect x="0" y="0" width="180" height="12" rx="4" fill="#cbd5e1" opacity="0.35"/><rect x="0" y="0" width="${widthPx}" height="12" rx="4" fill="${fillHex}"/></svg>`;
+  return `<svg viewBox="0 0 180 12" width="180" height="12" role="img" aria-label="${escapeHtml(label)}"><rect x="0" y="0" width="180" height="12" rx="4" class="svg-track"/><rect x="0" y="0" width="${widthPx}" height="12" rx="4" class="${fillClass}"/></svg>`;
 }
 
 function buildForecastTrajectorySvg(report: EventReport): string {
@@ -727,9 +773,32 @@ function buildForecastTrajectorySvg(report: EventReport): string {
   const maxVal = Math.max(10, activeSold, capacity, maxScenarioTickets);
   const yMax = Math.ceil(maxVal * 1.1);
 
-  const totalSteps = Math.max(2, history.length + Math.max(milestones.length, 1));
-  const xForIdx = (idx: number): number =>
-    Math.round(padL + (idx / Math.max(1, totalSteps - 1)) * plotW);
+  const parseDayMs = (iso: string): number => {
+    const ms = Date.parse(`${iso.slice(0, 10)}T00:00:00.000Z`);
+    return Number.isFinite(ms) ? ms : 0;
+  };
+  const MS_PER_DAY = 86_400_000;
+  const startDayMs =
+    history.length > 0
+      ? parseDayMs(history[0]!.date)
+      : parseDayMs(f.asOfDate);
+  const anchorDayMs =
+    history.length > 0
+      ? parseDayMs(history[history.length - 1]!.date)
+      : startDayMs;
+  const endDayMs =
+    milestones.length > 0
+      ? parseDayMs(milestones[milestones.length - 1]!.date)
+      : f.eventDate
+        ? parseDayMs(f.eventDate)
+        : anchorDayMs;
+  const spanDays = Math.max(1, (endDayMs - startDayMs) / MS_PER_DAY);
+  const xForDate = (iso: string): number => {
+    const offsetDays = Math.max(0, (parseDayMs(iso) - startDayMs) / MS_PER_DAY);
+    return Math.round(padL + Math.min(1, offsetDays / spanDays) * plotW);
+  };
+  const anchorDateIso =
+    history.length > 0 ? history[history.length - 1]!.date : f.asOfDate;
   const yForVal = (val: number): number =>
     Math.round(padT + plotH - (Math.max(0, val) / yMax) * plotH);
 
@@ -743,10 +812,10 @@ function buildForecastTrajectorySvg(report: EventReport): string {
     const val = Math.round((yMax * i) / 4);
     const y = yForVal(val);
     svgParts.push(
-      `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="#94a3b8" stroke-width="1" opacity="0.25"/>`,
+      `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" class="svg-gridline"/>`,
     );
     svgParts.push(
-      `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="currentColor" opacity="0.7">${val}</text>`,
+      `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="11" class="svg-axis-label">${val}</text>`,
     );
   }
 
@@ -754,44 +823,43 @@ function buildForecastTrajectorySvg(report: EventReport): string {
   if (capacity > 0) {
     const capY = yForVal(capacity);
     svgParts.push(
-      `<line x1="${padL}" y1="${capY}" x2="${width - padR}" y2="${capY}" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="6 4"/>`,
+      `<line x1="${padL}" y1="${capY}" x2="${width - padR}" y2="${capY}" class="svg-series-cap"/>`,
     );
     svgParts.push(
-      `<text x="${width - padR}" y="${Math.max(12, capY - 5)}" text-anchor="end" font-size="11" fill="#ef4444">Capacity: ${capacity}</text>`,
+      `<text x="${width - padR}" y="${Math.max(12, capY - 5)}" text-anchor="end" font-size="11" class="svg-series-cap-label">Capacity: ${capacity}</text>`,
     );
   }
 
-  const histAnchorIdx = Math.max(0, history.length - 1);
   if (history.length > 0) {
     const pts = history
-      .map((pt, idx) => `${xForIdx(idx)},${yForVal(pt.cumulative)}`)
+      .map((pt) => `${xForDate(pt.date)},${yForVal(pt.cumulative)}`)
       .join(' ');
     svgParts.push(
-      `<polyline fill="none" stroke="#2563eb" stroke-width="2.5" points="${pts}"/>`,
+      `<polyline class="svg-series-history" points="${pts}"/>`,
     );
     const lastPt = history[history.length - 1]!;
     svgParts.push(
-      `<circle cx="${xForIdx(histAnchorIdx)}" cy="${yForVal(lastPt.cumulative)}" r="4" fill="#2563eb"/>`,
+      `<circle cx="${xForDate(lastPt.date)}" cy="${yForVal(lastPt.cumulative)}" r="4" class="svg-series-history-dot"/>`,
     );
   }
 
   if (milestones.length > 0) {
     const anchorYVal = history.length > 0 ? history[history.length - 1]!.cumulative : activeSold;
-    const anchorCoord = `${xForIdx(histAnchorIdx)},${yForVal(anchorYVal)}`;
+    const anchorCoord = `${xForDate(anchorDateIso)},${yForVal(anchorYVal)}`;
     const makePath = (getter: (m: (typeof milestones)[number]) => number): string =>
       [
         anchorCoord,
-        ...milestones.map((m, i) => `${xForIdx(histAnchorIdx + 1 + i)},${yForVal(getter(m))}`),
+        ...milestones.map((m) => `${xForDate(m.date)},${yForVal(getter(m))}`),
       ].join(' ');
 
     svgParts.push(
-      `<polyline fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4 4" points="${makePath((m) => m.conservativeTickets)}"/>`,
+      `<polyline class="svg-series-conservative" points="${makePath((m) => m.conservativeTickets)}"/>`,
     );
     svgParts.push(
-      `<polyline fill="none" stroke="#16a34a" stroke-width="2.5" stroke-dasharray="6 3" points="${makePath((m) => m.expectedTickets)}"/>`,
+      `<polyline class="svg-series-expected" points="${makePath((m) => m.expectedTickets)}"/>`,
     );
     svgParts.push(
-      `<polyline fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="3 3" points="${makePath((m) => m.optimisticTickets)}"/>`,
+      `<polyline class="svg-series-optimistic" points="${makePath((m) => m.optimisticTickets)}"/>`,
     );
   }
 
@@ -801,10 +869,10 @@ function buildForecastTrajectorySvg(report: EventReport): string {
       ? milestones[milestones.length - 1]!.date
       : f.eventDate ?? f.asOfDate;
   svgParts.push(
-    `<text x="${padL}" y="${height - 8}" text-anchor="start" font-size="11" fill="currentColor" opacity="0.7">${escapeHtml(startLabel)}</text>`,
+    `<text x="${padL}" y="${height - 8}" text-anchor="start" font-size="11" class="svg-axis-label">${escapeHtml(startLabel)}</text>`,
   );
   svgParts.push(
-    `<text x="${width - padR}" y="${height - 8}" text-anchor="end" font-size="11" fill="currentColor" opacity="0.7">${escapeHtml(endLabel)}</text>`,
+    `<text x="${width - padR}" y="${height - 8}" text-anchor="end" font-size="11" class="svg-axis-label">${escapeHtml(endLabel)}</text>`,
   );
   svgParts.push('</svg>');
 
@@ -958,15 +1026,15 @@ function formatEventHtml(report: EventReport): string {
         '<table><thead><tr><th scope="col">Tier</th><th scope="col">Visibility</th><th scope="col">Price</th><th scope="col">Sold / Cap</th><th scope="col">Fill Bar</th><th scope="col">Mix (Full/Disc/Comp)</th><th scope="col">Est. Revenue</th><th scope="col">Status</th></tr></thead><tbody>',
       );
       for (const tier of t.tiers) {
-        const fillColor =
+        const fillClass =
           tier.status === 'sold-out'
-            ? '#dc2626'
+            ? 'svg-fill-err'
             : tier.status === 'near-capacity'
-              ? '#d97706'
-              : '#16a34a';
+              ? 'svg-fill-warn'
+              : 'svg-fill-ok';
         const barHtml =
           tier.fillRatePct !== null
-            ? buildProgressBarSvg(tier.fillRatePct, fillColor, `${tier.title} ${tier.fillRatePct}%`)
+            ? buildProgressBarSvg(tier.fillRatePct, fillClass, `${tier.title} ${tier.fillRatePct}%`)
             : 'Unlimited';
         parts.push(
           `<tr><td>${escapeHtml(tier.title)}</td><td>${tier.visible ? 'Public' : 'Hidden'}</td><td>${escapeHtml(fmtMoney(tier.price, t.currency))}</td><td>${tier.sold} / ${escapeHtml(fmtNum(tier.capacity))}${tier.fillRatePct !== null ? ` (${tier.fillRatePct}%)` : ''}</td><td>${barHtml}</td><td>${tier.fullPriceSold} / ${tier.discountedSold} / ${tier.compSold}</td><td>${escapeHtml(fmtMoney(tier.estimatedRevenue, t.currency))}</td><td><span class="badge-pill">${escapeHtml(tier.status)}</span></td></tr>`,
@@ -982,7 +1050,7 @@ function formatEventHtml(report: EventReport): string {
       );
       for (const b of t.discountBuckets) {
         parts.push(
-          `<tr><td>${escapeHtml(b.label)}</td><td>${b.ticketsSold}</td><td>${b.shareOfTicketsPct}%</td><td>${escapeHtml(fmtMoney(b.revenue, t.currency))} (${b.shareOfRevenuePct}%)</td><td>${buildProgressBarSvg(b.shareOfRevenuePct, '#2563eb', `${b.label} ${b.shareOfRevenuePct}%`)}</td></tr>`,
+          `<tr><td>${escapeHtml(b.label)}</td><td>${b.ticketsSold}</td><td>${b.shareOfTicketsPct}%</td><td>${escapeHtml(fmtMoney(b.revenue, t.currency))} (${b.shareOfRevenuePct}%)</td><td>${buildProgressBarSvg(b.shareOfRevenuePct, 'svg-fill-info', `${b.label} ${b.shareOfRevenuePct}%`)}</td></tr>`,
         );
       }
       parts.push('</tbody></table>');

@@ -31,6 +31,10 @@ export interface BuildEventReportOptions {
   oauthAccessToken?: string | null;
   includeMcp?: boolean;
   generatedAt?: string;
+  prefetchedModerationCount?: number | null;
+  prefetchedModerationError?: string | null;
+  prefetchedDashboards?: AnalyticsDashboardSummary[] | null;
+  prefetchedDashboardsError?: string | null;
 }
 
 export interface BuildChapterReportOptions {
@@ -356,6 +360,10 @@ async function aggregateEventSnapshot(params: {
   oauthAccessToken?: string | null;
   includeMcp: boolean;
   generatedAt: string;
+  prefetchedModerationCount?: number | null;
+  prefetchedModerationError?: string | null;
+  prefetchedDashboards?: AnalyticsDashboardSummary[] | null;
+  prefetchedDashboardsError?: string | null;
 }): Promise<EventReport> {
   const {
     config,
@@ -366,6 +374,10 @@ async function aggregateEventSnapshot(params: {
     oauthAccessToken,
     includeMcp,
     generatedAt,
+    prefetchedModerationCount,
+    prefetchedModerationError,
+    prefetchedDashboards,
+    prefetchedDashboardsError,
   } = params;
   const ev = snapshot.event;
   const warnings = [...snapshot.warnings];
@@ -444,18 +456,27 @@ async function aggregateEventSnapshot(params: {
       warnings.push(`MCP attendance unavailable: ${formatErrorMessage(err)}`);
     }
 
-    // 2. Moderation queue
-    try {
-      const chapterRef = snapshot.chapter?.id ?? ev.chapterId;
-      const modQueue = await workflowService.reviewModerationQueue(
-        chapterRef !== undefined && String(chapterRef).trim() !== ''
-          ? { chapterId: chapterRef }
-          : {},
-      );
-      moderationPendingCount = modQueue.pendingCount;
-      mcpContributed = true;
-    } catch (err) {
-      warnings.push(`MCP moderation queue unavailable: ${formatErrorMessage(err)}`);
+    // 2. Moderation queue (reuse prefetched chapter-level result when available)
+    if (prefetchedModerationCount !== undefined || prefetchedModerationError !== undefined) {
+      if (prefetchedModerationError) {
+        warnings.push(`MCP moderation queue unavailable: ${prefetchedModerationError}`);
+      } else if (prefetchedModerationCount !== null && prefetchedModerationCount !== undefined) {
+        moderationPendingCount = prefetchedModerationCount;
+        mcpContributed = true;
+      }
+    } else {
+      try {
+        const chapterRef = snapshot.chapter?.id ?? ev.chapterId;
+        const modQueue = await workflowService.reviewModerationQueue(
+          chapterRef !== undefined && String(chapterRef).trim() !== ''
+            ? { chapterId: chapterRef }
+            : {},
+        );
+        moderationPendingCount = modQueue.pendingCount;
+        mcpContributed = true;
+      } catch (err) {
+        warnings.push(`MCP moderation queue unavailable: ${formatErrorMessage(err)}`);
+      }
     }
 
     // 3. Transcript summary (when virtual/hybrid or transcripts exist)
@@ -495,19 +516,30 @@ async function aggregateEventSnapshot(params: {
       }
     }
 
-    // 4. Optional Analytics Dashboards
-    try {
-      const chapterRef = snapshot.chapter?.id ?? ev.chapterId;
-      analyticsDashboards = await workflowService.listAnalyticsDashboards(
-        chapterRef !== undefined && String(chapterRef).trim() !== ''
-          ? chapterRef
-          : undefined,
-      );
-      if (analyticsDashboards.length > 0) {
-        mcpContributed = true;
+    // 4. Optional Analytics Dashboards (reuse prefetched chapter-level result when available)
+    if (prefetchedDashboards !== undefined || prefetchedDashboardsError !== undefined) {
+      if (prefetchedDashboardsError) {
+        warnings.push(`MCP analytics dashboards unavailable: ${prefetchedDashboardsError}`);
+      } else if (prefetchedDashboards !== null && prefetchedDashboards !== undefined) {
+        analyticsDashboards = [...prefetchedDashboards];
+        if (analyticsDashboards.length > 0) {
+          mcpContributed = true;
+        }
       }
-    } catch (err) {
-      warnings.push(`MCP analytics dashboards unavailable: ${formatErrorMessage(err)}`);
+    } else {
+      try {
+        const chapterRef = snapshot.chapter?.id ?? ev.chapterId;
+        analyticsDashboards = await workflowService.listAnalyticsDashboards(
+          chapterRef !== undefined && String(chapterRef).trim() !== ''
+            ? chapterRef
+            : undefined,
+        );
+        if (analyticsDashboards.length > 0) {
+          mcpContributed = true;
+        }
+      } catch (err) {
+        warnings.push(`MCP analytics dashboards unavailable: ${formatErrorMessage(err)}`);
+      }
     }
   }
 
@@ -688,6 +720,10 @@ export async function buildEventReport(
     oauthAccessToken: options.oauthAccessToken,
     includeMcp,
     generatedAt,
+    prefetchedModerationCount: options.prefetchedModerationCount,
+    prefetchedModerationError: options.prefetchedModerationError,
+    prefetchedDashboards: options.prefetchedDashboards,
+    prefetchedDashboardsError: options.prefetchedDashboardsError,
   });
 }
 
@@ -839,6 +875,41 @@ export async function buildChapterReport(
       ? allChapterEvents.filter((ev) => extractEventYear(ev) === options.year)
       : allChapterEvents;
 
+  // Pre-fetch chapter-scoped MCP moderation & analytics dashboards once per rollup
+  let prefetchedModerationCount: number | null | undefined;
+  let prefetchedModerationError: string | null | undefined;
+  let prefetchedDashboards: AnalyticsDashboardSummary[] | null | undefined;
+  let prefetchedDashboardsError: string | null | undefined;
+  if (includeMcp && options.workflowService && filteredEvents.length > 0) {
+    const chapterRef = chapterDetails?.id ?? options.chapterRef;
+    const [modRes, dashRes] = await Promise.allSettled([
+      options.workflowService.reviewModerationQueue(
+        chapterRef !== undefined && String(chapterRef).trim() !== ''
+          ? { chapterId: chapterRef }
+          : {},
+      ),
+      options.workflowService.listAnalyticsDashboards(
+        chapterRef !== undefined && String(chapterRef).trim() !== ''
+          ? chapterRef
+          : undefined,
+      ),
+    ]);
+    if (modRes.status === 'fulfilled') {
+      prefetchedModerationCount = modRes.value.pendingCount;
+      prefetchedModerationError = null;
+    } else {
+      prefetchedModerationCount = null;
+      prefetchedModerationError = formatErrorMessage(modRes.reason);
+    }
+    if (dashRes.status === 'fulfilled') {
+      prefetchedDashboards = dashRes.value;
+      prefetchedDashboardsError = null;
+    } else {
+      prefetchedDashboards = null;
+      prefetchedDashboardsError = formatErrorMessage(dashRes.reason);
+    }
+  }
+
   const concurrency = Math.max(1, Math.floor(options.concurrency ?? 4));
   const eventReports = await mapWithConcurrency(
     filteredEvents,
@@ -850,8 +921,14 @@ export async function buildChapterReport(
           eventId: ev.id,
           publicClient: options.publicClient,
           workflowService: options.workflowService,
+          organizerApiClient: options.organizerApiClient,
+          oauthAccessToken: options.oauthAccessToken,
           includeMcp,
           generatedAt,
+          prefetchedModerationCount,
+          prefetchedModerationError,
+          prefetchedDashboards,
+          prefetchedDashboardsError,
         });
       } catch (err) {
         const fallbackSnapshot: EventSnapshot = {
@@ -869,8 +946,14 @@ export async function buildChapterReport(
           communityUrl,
           snapshot: fallbackSnapshot,
           workflowService: options.workflowService,
+          organizerApiClient: options.organizerApiClient,
+          oauthAccessToken: options.oauthAccessToken,
           includeMcp,
           generatedAt,
+          prefetchedModerationCount,
+          prefetchedModerationError,
+          prefetchedDashboards,
+          prefetchedDashboardsError,
         });
       }
     },

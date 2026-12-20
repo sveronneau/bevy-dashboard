@@ -1,4 +1,4 @@
-import { assertCommunityUrl, type AppConfig } from '../config/config.js';
+import { assertCommunityUrl, validateSafeHttpUrl, type AppConfig } from '../config/config.js';
 import { PublicApiError } from '../shared/errors.js';
 import type {
   BevyAgendaItem,
@@ -390,22 +390,57 @@ export class BevyPublicClient {
 
     const headers = buildSanitizedHeaders(options.headers);
     const maxAttempts = 3;
+    const initialOrigin = new URL(url).origin;
+    let currentUrl = url;
     let response!: Response;
     let rawText = '';
 
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      let redirectCount = 0;
       try {
-        response = await this.fetchImpl(url, {
-          method: 'GET',
-          credentials: 'omit',
-          headers,
-          signal: AbortSignal.timeout(this.config.requestTimeoutMs),
-        });
+        while (true) {
+          response = await this.fetchImpl(currentUrl, {
+            method: 'GET',
+            credentials: 'omit',
+            redirect: 'manual',
+            headers,
+            signal: AbortSignal.timeout(this.config.requestTimeoutMs),
+          });
+          if (response.status >= 300 && response.status < 400) {
+            const loc = response.headers.get('location');
+            if (!loc || redirectCount >= 2) {
+              throw new PublicApiError(
+                'PUBLIC_API_HTTP_ERROR',
+                `Public API GET ${currentUrl} returned unexpected redirect HTTP ${response.status}`,
+                { statusCode: response.status, details: { url: currentUrl } },
+              );
+            }
+            const nextParsed = validateSafeHttpUrl(new URL(loc, currentUrl).toString(), {
+              allowInsecureHttp: this.config.allowInsecureHttp,
+              fieldName: 'redirect Location',
+              errorKind: 'config',
+            });
+            if (nextParsed.origin !== initialOrigin) {
+              throw new PublicApiError(
+                'PUBLIC_API_CROSS_ORIGIN_NEXT',
+                `Public API GET ${currentUrl} redirected cross-origin to ${nextParsed.origin}`,
+                { statusCode: response.status, details: { url: currentUrl } },
+              );
+            }
+            currentUrl = nextParsed.toString();
+            redirectCount += 1;
+            continue;
+          }
+          break;
+        }
       } catch (cause) {
+        if (cause instanceof PublicApiError) {
+          throw cause;
+        }
         throw new PublicApiError(
           'PUBLIC_API_HTTP_ERROR',
-          `Public API GET request failed for ${url}: ${cause instanceof Error ? cause.message : String(cause)}`,
-          { retryable: true, cause, details: { url } },
+          `Public API GET request failed for ${currentUrl}: ${cause instanceof Error ? cause.message : String(cause)}`,
+          { retryable: true, cause, details: { url: currentUrl } },
         );
       }
 
@@ -825,26 +860,32 @@ export class BevyPublicClient {
     embeddedEvent?: BevyEvent,
   ): Promise<BevySpeaker[]> {
     const encoded = encodeURIComponent(String(eventId));
-    const { url: speakerUrl } = this.buildUrl(`/api/event/${encoded}/speaker/`);
+    const { baseOrigin, url: speakerUrl } = this.buildUrl(`/api/event/${encoded}/speaker/`);
+
+    const fetchCollectionPages = async (
+      targetUrl: string,
+      fallbackKeys: string[],
+    ): Promise<BevySpeaker[]> => {
+      const payload = await this.requestGet<unknown>(targetUrl);
+      if (isRecord(payload) && Array.isArray(payload.results)) {
+        const firstPage = this.parsePaginatedPage(payload, normalizeSpeaker, targetUrl);
+        if (firstPage.next === null) {
+          return firstPage.results;
+        }
+        const paged = await this.fetchPaginated(targetUrl, baseOrigin, normalizeSpeaker, true);
+        return paged.results;
+      }
+      return this.extractCollectionItems(payload, normalizeSpeaker, targetUrl, fallbackKeys);
+    };
 
     let fetchedSpeakers: BevySpeaker[] = [];
     try {
-      const payload = await this.requestGet<unknown>(speakerUrl);
-      fetchedSpeakers = this.extractCollectionItems(payload, normalizeSpeaker, speakerUrl, [
-        'speakers',
-        'items',
-      ]);
+      fetchedSpeakers = await fetchCollectionPages(speakerUrl, ['speakers', 'items']);
     } catch (err) {
       if (err instanceof PublicApiError && err.statusCode === 404) {
         const { url: peopleUrl } = this.buildUrl(`/api/event/${encoded}/people/`);
         try {
-          const peoplePayload = await this.requestGet<unknown>(peopleUrl);
-          fetchedSpeakers = this.extractCollectionItems(
-            peoplePayload,
-            normalizeSpeaker,
-            peopleUrl,
-            ['people', 'speakers', 'items'],
-          );
+          fetchedSpeakers = await fetchCollectionPages(peopleUrl, ['people', 'speakers', 'items']);
         } catch (peopleErr) {
           if (peopleErr instanceof PublicApiError && peopleErr.statusCode === 404) {
             fetchedSpeakers = [];
@@ -865,17 +906,27 @@ export class BevyPublicClient {
     embeddedEvent?: BevyEvent,
   ): Promise<BevyAgendaItem[]> {
     const encoded = encodeURIComponent(String(eventId));
-    const { url } = this.buildUrl(`/api/event/${encoded}/agenda/`);
+    const { baseOrigin, url } = this.buildUrl(`/api/event/${encoded}/agenda/`);
 
     let fetchedAgenda: BevyAgendaItem[] = [];
     try {
       const payload = await this.requestGet<unknown>(url);
-      fetchedAgenda = this.extractCollectionItems(payload, normalizeAgendaItem, url, [
-        'agenda',
-        'schedule',
-        'sessions',
-        'items',
-      ]);
+      if (isRecord(payload) && Array.isArray(payload.results)) {
+        const firstPage = this.parsePaginatedPage(payload, normalizeAgendaItem, url);
+        if (firstPage.next === null) {
+          fetchedAgenda = firstPage.results;
+        } else {
+          const paged = await this.fetchPaginated(url, baseOrigin, normalizeAgendaItem, true);
+          fetchedAgenda = paged.results;
+        }
+      } else {
+        fetchedAgenda = this.extractCollectionItems(payload, normalizeAgendaItem, url, [
+          'agenda',
+          'schedule',
+          'sessions',
+          'items',
+        ]);
+      }
     } catch (err) {
       if (err instanceof PublicApiError && err.statusCode === 404) {
         fetchedAgenda = [];
