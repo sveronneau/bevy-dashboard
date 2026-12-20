@@ -865,9 +865,70 @@ input[type="checkbox"] {
   border-color: var(--accent);
 }
 
+.btn-danger {
+  background: var(--err-bg);
+  color: var(--err-text);
+  border-color: var(--err-border);
+}
+
+.btn-danger:hover {
+  border-color: var(--err-text);
+}
+
 .btn-small {
   padding: 0.3125rem 0.875rem;
   font-size: 0.8125rem;
+}
+
+.scope-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-bottom: 0.75rem;
+}
+
+.scope-badge-row[hidden] {
+  display: none;
+}
+
+.tool-scope-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+}
+
+.card-org-rest {
+  border-left: 4px solid var(--g-purple);
+}
+
+.confirm-dialog-message {
+  margin: 0 0 1rem;
+  font-size: 0.96875rem;
+  line-height: 1.5;
+}
+
+.role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.625rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--tonal-bg);
+  color: var(--tonal-text);
+}
+
+.role-badge-lead {
+  background: var(--ok-bg);
+  color: var(--ok-text);
+  border-color: var(--ok-border);
 }
 
 .divider {
@@ -1593,9 +1654,16 @@ button.badge-pill[aria-pressed="true"] {
   .tab-button[aria-selected="true"],
   .report-tab-btn[aria-selected="true"],
   .btn-primary,
+  .btn-danger,
   button.badge-pill[aria-pressed="true"] {
     border: 2px solid Highlight;
     color: Highlight;
+  }
+  .role-badge,
+  .tool-scope-strip {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
   }
   .banner {
     border: 2px solid CanvasText;

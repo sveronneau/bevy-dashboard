@@ -1,6 +1,12 @@
 import { assertCommunityUrl, type AppConfig } from '../config/config.js';
 import { normalizeTicketTier } from '../public-api/normalizer.js';
-import type { BevyTicketTier, EventOrderSummary } from '../shared/types.js';
+import { BevyManagerError, McpAuthError } from '../shared/errors.js';
+import type {
+  BevyTicketTier,
+  CohostCandidateChapter,
+  EventOrderSummary,
+  OrganizerCohostResult,
+} from '../shared/types.js';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -320,14 +326,41 @@ function reduceOrdersSummary(
   };
 }
 
-class OrganizerHttpStatusError extends Error {
-  readonly statusCode: number;
-
-  constructor(statusCode: number, url: string) {
-    super(`Organizer API GET ${url} returned HTTP ${statusCode}`);
+class OrganizerHttpStatusError extends BevyManagerError {
+  constructor(statusCode: number, method: string, url: string) {
+    super(
+      'ORGANIZER_API_HTTP_ERROR',
+      `Organizer API ${method} ${url} returned HTTP ${statusCode}`,
+      { statusCode },
+    );
     this.name = 'OrganizerHttpStatusError';
-    this.statusCode = statusCode;
   }
+}
+
+interface ResolvedAuthHeader {
+  source: 'organizer-session' | 'oauth-api';
+  headerName: 'Cookie' | 'Authorization';
+  headerValue: string;
+}
+
+function normalizeCohostCandidate(raw: unknown): CohostCandidateChapter | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  const id = asId(raw.id ?? raw.pk ?? raw.chapter_id);
+  const title = asString(raw.title ?? raw.name);
+  if (id === undefined || !title) {
+    return null;
+  }
+  return {
+    id,
+    title,
+    ...(asString(raw.slug) ? { slug: asString(raw.slug) } : {}),
+    ...(asString(raw.city) ? { city: asString(raw.city) } : {}),
+    ...(asString(raw.state) ? { state: asString(raw.state) } : {}),
+    ...(asString(raw.country) ? { country: asString(raw.country) } : {}),
+    ...(asString(raw.url) ? { url: asString(raw.url) } : {}),
+  };
 }
 
 export class BevyOrganizerApiClient {
@@ -339,28 +372,84 @@ export class BevyOrganizerApiClient {
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
   }
 
-  private async getJsonWithAuth(
+  private resolveAuthHeader(options: FetchEventAnalyticsOptions = {}): ResolvedAuthHeader | null {
+    const sessionId = sanitizeHeaderSecret(
+      options.sessionId ?? this.config.organizerSessionId,
+    );
+    if (sessionId) {
+      return {
+        source: 'organizer-session',
+        headerName: 'Cookie',
+        headerValue: `sessionid=${sessionId}`,
+      };
+    }
+    const oauthToken = sanitizeHeaderSecret(options.oauthAccessToken);
+    if (oauthToken) {
+      return {
+        source: 'oauth-api',
+        headerName: 'Authorization',
+        headerValue: `Bearer ${oauthToken}`,
+      };
+    }
+    return null;
+  }
+
+  private requireAuthHeader(options: FetchEventAnalyticsOptions = {}): ResolvedAuthHeader {
+    const resolved = this.resolveAuthHeader(options);
+    if (!resolved) {
+      throw new McpAuthError(
+        'AUTH_REQUIRED',
+        'Organizer REST endpoint requires either a Bevy OAuth sign-in token or an organizer sessionid cookie.',
+      );
+    }
+    return resolved;
+  }
+
+  private buildApiEndpoint(
+    pathname: string,
+    query: Record<string, string | number> = {},
+  ): { url: string; origin: string } {
+    const baseUrl = assertCommunityUrl(this.config);
+    const baseParsed = new URL(baseUrl);
+    const basePath = baseParsed.pathname.replace(/\/+$/, '');
+    const u = new URL(`${baseParsed.origin}${basePath}${pathname}`);
+    for (const [k, v] of Object.entries(query)) {
+      u.searchParams.set(k, String(v));
+    }
+    return { url: u.toString(), origin: baseParsed.origin };
+  }
+
+  private async requestJsonWithAuth(
+    method: 'GET' | 'POST' | 'PATCH',
     url: string,
     authHeaderName: 'Cookie' | 'Authorization',
     authHeaderValue: string,
+    body?: unknown,
   ): Promise<unknown> {
     const headers = new Headers();
     headers.set('accept', 'application/json, text/plain;q=0.9, */*;q=0.1');
     headers.set(authHeaderName, authHeaderValue);
+    let serializedBody: string | undefined;
+    if (body !== undefined) {
+      headers.set('content-type', 'application/json');
+      serializedBody = JSON.stringify(body);
+    }
 
-    const maxAttempts = 3;
+    const maxAttempts = method === 'GET' ? 3 : 1;
     let response!: Response;
     let rawText = '';
 
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       response = await this.fetchImpl(url, {
-        method: 'GET',
+        method,
         credentials: 'omit',
         headers,
+        body: serializedBody,
         signal: AbortSignal.timeout(this.config.requestTimeoutMs),
       });
       rawText = await response.text();
       if (
+        method === 'GET' &&
         (response.status === 406 || response.status === 429) &&
         attempt < maxAttempts - 1
       ) {
@@ -373,12 +462,146 @@ export class BevyOrganizerApiClient {
     }
 
     if (!response.ok) {
-      throw new OrganizerHttpStatusError(response.status, url);
+      throw new OrganizerHttpStatusError(response.status, method, url);
     }
     if (rawText.trim() === '') {
-      throw new Error(`Organizer API GET ${url} returned empty response.`);
+      if (method === 'GET') {
+        throw new Error(`Organizer API ${method} ${url} returned empty response.`);
+      }
+      return {};
     }
     return JSON.parse(rawText) as unknown;
+  }
+
+  private async getJsonWithAuth(
+    url: string,
+    authHeaderName: 'Cookie' | 'Authorization',
+    authHeaderValue: string,
+  ): Promise<unknown> {
+    return this.requestJsonWithAuth('GET', url, authHeaderName, authHeaderValue);
+  }
+
+  async listCohostCandidateChapters(
+    eventId?: string | number,
+    options: FetchEventAnalyticsOptions = {},
+  ): Promise<CohostCandidateChapter[]> {
+    const auth = this.requireAuthHeader(options);
+    const query: Record<string, string | number> = {};
+    if (eventId !== undefined && String(eventId).trim() !== '') {
+      query.event_id = String(eventId).trim();
+    }
+    const { url, origin } = this.buildApiEndpoint(
+      '/api/chapters_user_can_add_as_cohost/',
+      query,
+    );
+    const items = await this.fetchAllPages(url, origin, auth.headerName, auth.headerValue);
+    return items
+      .map(normalizeCohostCandidate)
+      .filter((ch): ch is CohostCandidateChapter => ch !== null);
+  }
+
+  async setEventAllowsCohosting(
+    eventId: string | number,
+    allowsCohosting: boolean,
+    options: FetchEventAnalyticsOptions = {},
+  ): Promise<OrganizerCohostResult> {
+    const auth = this.requireAuthHeader(options);
+    const cleanEventId = encodeURIComponent(String(eventId).trim());
+    const { url } = this.buildApiEndpoint(`/api/event/${cleanEventId}/`);
+    const raw = await this.requestJsonWithAuth(
+      'PATCH',
+      url,
+      auth.headerName,
+      auth.headerValue,
+      { allows_cohosting: allowsCohosting },
+    );
+    return {
+      eventId,
+      allowsCohosting,
+      raw,
+    };
+  }
+
+  async addCohostChapters(
+    sourceEventId: string | number,
+    chapterIds: Array<string | number>,
+    options: FetchEventAnalyticsOptions = {},
+  ): Promise<OrganizerCohostResult> {
+    const auth = this.requireAuthHeader(options);
+    const { url } = this.buildApiEndpoint('/api/cohosted_event/');
+    const cleanedIds = chapterIds
+      .map((id) => (typeof id === 'number' ? id : id.trim()))
+      .filter((id) => id !== '');
+    const results: unknown[] = [];
+    for (const chapterId of cleanedIds) {
+      const payload = await this.requestJsonWithAuth(
+        'POST',
+        url,
+        auth.headerName,
+        auth.headerValue,
+        {
+          source_event: sourceEventId,
+          chapter: chapterId,
+        },
+      );
+      results.push(payload);
+    }
+    return {
+      eventId: sourceEventId,
+      addedChapters: cleanedIds,
+      results,
+    };
+  }
+
+  async addAllChaptersAsCohosts(
+    sourceEventId: string | number,
+    options: FetchEventAnalyticsOptions = {},
+  ): Promise<OrganizerCohostResult> {
+    const auth = this.requireAuthHeader(options);
+    const { url } = this.buildApiEndpoint('/api/add_all_chapters_as_event_cohosts/');
+    const raw = await this.requestJsonWithAuth(
+      'POST',
+      url,
+      auth.headerName,
+      auth.headerValue,
+      { source_event: sourceEventId },
+    );
+    return {
+      eventId: sourceEventId,
+      addedAll: true,
+      raw,
+    };
+  }
+
+  async getEventTickets(
+    eventId: string | number,
+    options: FetchEventAnalyticsOptions = {},
+  ): Promise<BevyTicketTier[]> {
+    const auth = this.requireAuthHeader(options);
+    const { url, origin } = this.buildApiEndpoint('/api/ticket/', {
+      event: String(eventId).trim(),
+      format: 'json',
+    });
+    const rawTickets = await this.fetchAllPages(url, origin, auth.headerName, auth.headerValue);
+    return rawTickets
+      .map((entry) => normalizeTicketTier(entry, options.currency))
+      .filter((t): t is BevyTicketTier => t !== null);
+  }
+
+  async getEventDiscounts(
+    eventId: string | number,
+    options: FetchEventAnalyticsOptions = {},
+  ): Promise<OrganizerDiscountRecord[]> {
+    const auth = this.requireAuthHeader(options);
+    const { url, origin } = this.buildApiEndpoint('/api/discount/', {
+      event: String(eventId).trim(),
+      page_size: 500,
+      format: 'json',
+    });
+    const rawDiscounts = await this.fetchAllPages(url, origin, auth.headerName, auth.headerValue);
+    return rawDiscounts
+      .map(normalizeDiscountRecord)
+      .filter((d): d is OrganizerDiscountRecord => d !== null);
   }
 
   private async fetchAllPages(

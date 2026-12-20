@@ -690,6 +690,47 @@ describe('OrganizerWorkflowService end-to-end workflows', () => {
     assert.equal(mcpSummary.source, 'mcp-summarizer');
     assert.ok(mcpSummary.speakers.includes('Maya Chen'));
 
+    // Phase 1-3: get_my_chapters, update_event, get_event_recordings, analytics dashboards, moderation counts & callToolByName
+    const myChapters = await workflows.getMyChapters();
+    assert.equal(myChapters.length, 1);
+    assert.equal(myChapters[0]?.id, 42);
+    assert.equal(myChapters[0]?.role, 'Lead Organizer');
+    assert.equal(myChapters[0]?.isLead, true);
+    assert.ok(!JSON.stringify(myChapters).includes('MUST_BE_STRIPPED'));
+
+    const updatedEvent = await workflows.updateChapterEvent({
+      eventId: draft.id,
+      title: 'Autumn Builders Meetup v2',
+      allowsCohosting: true,
+    });
+    assert.equal(updatedEvent.title, 'Autumn Builders Meetup v2');
+    assert.equal(updatedEvent.allowsCohosting, true);
+
+    const recordings = await workflows.getEventRecordings(101);
+    assert.equal(recordings.length, 1);
+    assert.equal(recordings[0]?.id, 'rec-1');
+
+    const dashboards = await workflows.listAnalyticsDashboards(42);
+    assert.equal(dashboards.length, 1);
+    assert.equal(dashboards[0]?.slug, 'event-overview');
+
+    const dashboardData = await workflows.getAnalyticsDashboard('event-overview');
+    assert.equal(dashboardData.rows.length, 2);
+    assert.deepEqual(dashboardData.columns, ['metric', 'value']);
+
+    const modCounts = await workflows.getModerationCounts();
+    assert.deepEqual(modCounts, { flagged: 1, pending: 2, deletionRequests: 0, total: 3 });
+
+    assert.equal(queue.counts?.total, 3);
+
+    const directCall = await workflows.callToolByName('get_forum_moderation_counts', {});
+    assert.equal(directCall.isError ?? false, false);
+
+    await assert.rejects(
+      () => workflows.callToolByName('nonexistent_tool', {}),
+      (err: unknown) => err instanceof McpTransportError && err.code === 'MCP_TOOL_NOT_FOUND',
+    );
+
     // 7b. Deterministic local structured summary fallback when MCP only exposes get_event_transcript
     srv.setExposedTools([
       'list_event_transcripts',

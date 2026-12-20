@@ -55,6 +55,25 @@ const DEFAULT_TOOLS = [
   { name: 'list_event_transcripts', description: 'List virtual event transcripts' },
   { name: 'summarize_event_transcript', description: 'Summarize an event transcript' },
   { name: 'get_event_transcript', description: 'Fetch raw virtual event transcript' },
+  { name: 'get_my_chapters', description: 'Get chapters the authenticated user organizes', inputSchema: { type: 'object', properties: {} } },
+  {
+    name: 'update_event',
+    description: 'Update an existing chapter event',
+    inputSchema: {
+      type: 'object',
+      required: ['event_id'],
+      properties: {
+        event_id: { type: 'string', description: 'Target event ID' },
+        title: { type: 'string', description: 'Updated title' },
+        status: { type: 'string', enum: ['Draft', 'Published', 'Completed'] },
+        allows_cohosting: { type: 'boolean' },
+      },
+    },
+  },
+  { name: 'get_event_recordings', description: 'List cloud recordings of a virtual event' },
+  { name: 'list_analytics_dashboards', description: 'List analytics dashboards by slug' },
+  { name: 'get_analytics_dashboard', description: 'Read rows from an analytics dashboard' },
+  { name: 'get_forum_moderation_counts', description: 'Get moderation counts across forums' },
 ];
 
 export class MockMcpOAuthServer {
@@ -868,6 +887,7 @@ export class MockMcpOAuthServer {
       'check_in_attendee',
       'resolve_moderation_item',
       'update_chapter_info',
+      'update_event',
     ]);
     if (writeTools.has(toolName) && !tokenScopes.has('organizer:write')) {
       return {
@@ -1131,6 +1151,98 @@ export class MockMcpOAuthServer {
           transcriptId: tr.id,
           eventId: Number(eventId) || eventId,
           transcript: tr.text,
+        });
+      }
+
+      case 'get_my_chapters': {
+        return wrap({
+          chapters: [
+            {
+              id: 42,
+              title: 'Seattle Cloud Organizers',
+              slug: 'seattle-cloud',
+              role: 'Lead Organizer',
+              city: 'Seattle',
+              state: 'WA',
+              country: 'US',
+              email: 'MUST_BE_STRIPPED@example.com',
+            },
+          ],
+        });
+      }
+
+      case 'update_event': {
+        const eventId = String(args.eventId ?? args.event_id ?? '101');
+        const existing = this.events.get(eventId);
+        const updated: BevyEvent = {
+          ...(existing ?? {
+            id: Number(eventId) || eventId,
+            title: 'Updated Event',
+            allowsCohosting: false,
+            speakers: [],
+            agenda: [],
+            cohostedEvents: [],
+          }),
+          title: typeof args.title === 'string' ? args.title : (existing?.title ?? 'Updated Event'),
+          status: typeof args.status === 'string' ? args.status : existing?.status,
+          allowsCohosting:
+            typeof args.allowsCohosting === 'boolean'
+              ? args.allowsCohosting
+              : typeof args.allows_cohosting === 'boolean'
+                ? args.allows_cohosting
+                : Boolean(existing?.allowsCohosting),
+        };
+        this.events.set(eventId, updated);
+        return wrap({ event: updated });
+      }
+
+      case 'get_event_recordings': {
+        const eventId = String(args.eventId ?? args.event_id ?? '101');
+        return wrap({
+          recordings: [
+            {
+              id: 'rec-1',
+              event_id: Number(eventId) || eventId,
+              title: 'Opening Keynote Recording',
+              url: `${this.baseUrlValue}/recordings/rec-1`,
+              duration_minutes: 42,
+              status: 'ready',
+              created_at: '2026-05-15T20:00:00Z',
+            },
+          ],
+        });
+      }
+
+      case 'list_analytics_dashboards': {
+        return wrap({
+          dashboards: [
+            {
+              id: 'dash-1',
+              slug: 'event-overview',
+              title: 'Event Overview',
+              summary: 'Attendance and RSVP overview metrics',
+            },
+          ],
+        });
+      }
+
+      case 'get_analytics_dashboard': {
+        const slug = String(args.slug ?? args.dashboard ?? args.id ?? 'event-overview');
+        return wrap({
+          title: 'Event Overview',
+          columns: ['metric', 'value'],
+          rows: [
+            { metric: 'Total RSVPs', value: 120, dashboard: slug },
+            { metric: 'Check-ins', value: 84, dashboard: slug },
+          ],
+        });
+      }
+
+      case 'get_forum_moderation_counts': {
+        return wrap({
+          flagged: 1,
+          pending: 2,
+          deletion_requests: 0,
         });
       }
 

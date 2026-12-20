@@ -127,9 +127,82 @@ async function runGateChapterSearch({ query = '', triggerEl = null, silent = fal
       setGateBanner(gateChapterError, '');
     }
     try {
+      const trimmedQuery = query.trim();
+      const renderChapterRows = (headingText, rows, isMembership) => {
+        const nodes = [];
+        if (headingText) {
+          nodes.push(createEl('h3', { text: headingText }));
+        }
+        const headers = isMembership
+          ? ['ID', 'Chapter', 'Role', 'Location', 'Action']
+          : ['ID', 'Chapter', 'Location', 'Action'];
+        nodes.push(
+          createTable(
+            headers,
+            rows.map((ch) => {
+              const selectBtn = createEl('button', {
+                className: 'btn btn-primary btn-small',
+                text: 'Select',
+                attrs: { type: 'button' },
+              });
+              selectBtn.addEventListener('click', () => {
+                writeGateSkipPublic(false);
+                setSessionChapter(
+                  {
+                    id: String(ch.id),
+                    slug: ch.slug || '',
+                    title: ch.title || '',
+                    input: ch.slug || String(ch.id),
+                  },
+                  { force: true },
+                );
+                syncOnboardingGate();
+                showStatus(`Welcome! Active chapter set to "${ch.title || ch.id}" (${ch.id}).`);
+              });
+              const locationStr = [ch.city, ch.state, ch.country].filter(Boolean).join(', ');
+              if (isMembership) {
+                const roleBadge = createEl('span', {
+                  className: ch.isLead ? 'role-badge role-badge-lead' : 'role-badge',
+                  text: ch.role || 'Organizer',
+                });
+                return [
+                  ch.id,
+                  ch.title || ch.slug || ch.id,
+                  roleBadge,
+                  locationStr,
+                  selectBtn,
+                ];
+              }
+              return [
+                ch.id,
+                ch.title || ch.slug || ch.id,
+                locationStr,
+                selectBtn,
+              ];
+            }),
+            isMembership ? 'Your organized chapters table' : 'Available chapters table',
+          ),
+        );
+        gateChapterResults.replaceChildren(...nodes);
+      };
+
+      // Phase 1: When authenticated and not filtering, prefer MCP get_my_chapters
+      if (latestHealth && latestHealth.authenticated && !trimmedQuery) {
+        try {
+          const mine = await fetchJsonApi('/api/mcp/my-chapters');
+          const myChapters = Array.isArray(mine.chapters) ? mine.chapters : [];
+          if (myChapters.length > 0) {
+            renderChapterRows('Your Organized Chapters', myChapters, true);
+            return;
+          }
+        } catch {
+          // Silently fall back to public chapter directory
+        }
+      }
+
       const qs = new URLSearchParams();
-      if (query.trim()) {
-        qs.set('search', query.trim());
+      if (trimmedQuery) {
+        qs.set('search', trimmedQuery);
       }
       const data = await fetchJsonApi(`/api/public/chapters${qs.toString() ? `?${qs.toString()}` : ''}`);
       const results = Array.isArray(data.results) ? data.results : [];
@@ -139,39 +212,7 @@ async function runGateChapterSearch({ query = '', triggerEl = null, silent = fal
         );
         return;
       }
-      gateChapterResults.replaceChildren(
-        createTable(
-          ['ID', 'Chapter', 'Location', 'Action'],
-          results.map((ch) => {
-            const selectBtn = createEl('button', {
-              className: 'btn btn-primary btn-small',
-              text: 'Select',
-              attrs: { type: 'button' },
-            });
-            selectBtn.addEventListener('click', () => {
-              writeGateSkipPublic(false);
-              setSessionChapter(
-                {
-                  id: String(ch.id),
-                  slug: ch.slug || '',
-                  title: ch.title || '',
-                  input: ch.slug || String(ch.id),
-                },
-                { force: true },
-              );
-              syncOnboardingGate();
-              showStatus(`Welcome! Active chapter set to "${ch.title || ch.id}" (${ch.id}).`);
-            });
-            return [
-              ch.id,
-              ch.title || ch.slug || ch.id,
-              [ch.city, ch.state, ch.country].filter(Boolean).join(', '),
-              selectBtn,
-            ];
-          }),
-          'Available chapters table',
-        ),
-      );
+      renderChapterRows(trimmedQuery ? 'Matching Chapters' : 'Chapters Directory', results, false);
     } catch (err) {
       setGateBanner(gateChapterError, err.message);
     }
@@ -429,8 +470,74 @@ function wireDialogBackdropClose(dialogEl) {
   });
 }
 
+const mcpToolRunnerDialog = document.getElementById('mcp-tool-runner-dialog');
+const mcpToolRunnerTitle = document.getElementById('mcp-tool-runner-title');
+const mcpToolRunnerDesc = document.getElementById('mcp-tool-runner-desc');
+const mcpToolRunnerMeta = document.getElementById('mcp-tool-runner-meta');
+const mcpToolRunnerError = document.getElementById('mcp-tool-runner-error');
+const mcpToolRunnerFields = document.getElementById('mcp-tool-runner-fields');
+const mcpToolRunnerRawJson = document.getElementById('mcp-tool-runner-raw-json');
+const formMcpToolRunner = document.getElementById('form-mcp-tool-runner');
+const btnToolRunnerClose = document.getElementById('btn-tool-runner-close');
+const btnToolRunnerCancel = document.getElementById('btn-tool-runner-cancel');
+const btnToolRunnerSubmit = document.getElementById('btn-tool-runner-submit');
+
+const confirmActionDialog = document.getElementById('confirm-action-dialog');
+const confirmActionTitle = document.getElementById('confirm-action-title');
+const confirmActionMessage = document.getElementById('confirm-action-message');
+const btnConfirmClose = document.getElementById('btn-confirm-close');
+const btnConfirmCancel = document.getElementById('btn-confirm-cancel');
+const btnConfirmAccept = document.getElementById('btn-confirm-accept');
+
 wireDialogBackdropClose(detailDialog);
 wireDialogBackdropClose(chapterPickerDialog);
+wireDialogBackdropClose(mcpToolRunnerDialog);
+wireDialogBackdropClose(confirmActionDialog);
+
+let activeConfirmResolve = null;
+
+function settleConfirmDialog(accepted) {
+  const resolve = activeConfirmResolve;
+  activeConfirmResolve = null;
+  if (confirmActionDialog && confirmActionDialog.open) {
+    confirmActionDialog.close();
+  }
+  if (typeof resolve === 'function') {
+    resolve(Boolean(accepted));
+  }
+}
+
+if (btnConfirmClose) {
+  btnConfirmClose.addEventListener('click', () => settleConfirmDialog(false));
+}
+if (btnConfirmCancel) {
+  btnConfirmCancel.addEventListener('click', () => settleConfirmDialog(false));
+}
+if (btnConfirmAccept) {
+  btnConfirmAccept.addEventListener('click', () => settleConfirmDialog(true));
+}
+if (confirmActionDialog) {
+  confirmActionDialog.addEventListener('cancel', () => {
+    settleConfirmDialog(false);
+  });
+}
+
+function confirmAction({ title = 'Confirm Action', message = 'Are you sure?', confirmLabel = 'Confirm', destructive = false } = {}) {
+  if (!confirmActionDialog || typeof confirmActionDialog.showModal !== 'function') {
+    return Promise.resolve(true);
+  }
+  if (activeConfirmResolve) {
+    settleConfirmDialog(false);
+  }
+  confirmActionTitle.textContent = title;
+  confirmActionMessage.textContent = message;
+  btnConfirmAccept.textContent = confirmLabel;
+  btnConfirmAccept.className = destructive ? 'btn btn-danger' : 'btn btn-primary';
+  return new Promise((resolve) => {
+    activeConfirmResolve = resolve;
+    confirmActionDialog.showModal();
+  });
+}
 
 // Accessible Tab Management (scoped to top-level workspace tabs)
 const tabButtons = Array.from(document.querySelectorAll('.tabs-bar [role="tab"]'));
@@ -684,6 +791,7 @@ function setSessionChapter(next, options = {}) {
       'mod-chapter-id',
       'chinfo-id',
       'search-chapter',
+      'analytics-chapter-id',
     ]) {
       applyChapterToInput(document.getElementById(id), '', prevVals, force);
     }
@@ -727,7 +835,7 @@ function setSessionChapter(next, options = {}) {
   for (const id of ['cfg-default-chapter', 'events-chapter', 'report-event-search-chapter']) {
     applyChapterToInput(document.getElementById(id), publicVal, prevVals, force);
   }
-  for (const id of ['draft-chapter-id', 'lookup-chapter-id', 'mod-chapter-id', 'chinfo-id', 'search-chapter']) {
+  for (const id of ['draft-chapter-id', 'lookup-chapter-id', 'mod-chapter-id', 'chinfo-id', 'search-chapter', 'analytics-chapter-id']) {
     applyChapterToInput(document.getElementById(id), mcpVal, prevVals, force);
   }
   const rScope = document.getElementById('report-scope');
@@ -878,6 +986,7 @@ function renderHealthAndConfig(health, cfg) {
     }
   }
 
+  const grantedScopesList = Array.isArray(health.grantedScopes) ? health.grantedScopes : [];
   authStatusSummary.replaceChildren(
     createKeyValueTable(
       [
@@ -885,6 +994,7 @@ function renderHealthAndConfig(health, cfg) {
         ['Community URL', createSafeLink(health.communityUrl, health.communityUrl || 'Not configured')],
         ['MCP Endpoint', health.mcpEndpoint || 'Auto-discovered on login'],
         ['Authenticated', health.authenticated ? 'Yes' : 'No'],
+        ['Granted OAuth Scopes', grantedScopesList.length > 0 ? grantedScopesList.join(', ') : health.authenticated ? 'Server default' : 'None'],
         ['Organizer Session', health.hasOrganizerSession ? 'Active (server RAM)' : 'Not configured'],
         ['OAuth Callback URI', health.redirectUri || 'N/A'],
       ],
@@ -1870,7 +1980,7 @@ function createEventQuickActions(eventId, title, startDate) {
   const idStr = String(eventId);
   const checkInBtn = createEl('button', {
     className: 'btn btn-secondary btn-small',
-    text: 'Use in Check-In',
+    text: 'Check-In',
     attrs: { type: 'button' },
   });
   checkInBtn.addEventListener('click', () => {
@@ -1880,13 +1990,29 @@ function createEventQuickActions(eventId, title, startDate) {
   });
   const transcriptBtn = createEl('button', {
     className: 'btn btn-secondary btn-small',
-    text: 'Use in Transcripts',
+    text: 'Transcripts',
     attrs: { type: 'button' },
   });
   transcriptBtn.addEventListener('click', () => {
     document.getElementById('transcript-event-id').value = idStr;
+    document.getElementById('recordings-event-id').value = idStr;
     document.getElementById('transcript-event-id').focus();
-    showStatus(`Filled Transcripts Event ID with ${idStr}.`);
+    showStatus(`Filled Transcripts & Recordings Event ID with ${idStr}.`);
+  });
+  const orgBtn = createEl('button', {
+    className: 'btn btn-secondary btn-small',
+    text: 'Organizer / Edit',
+    attrs: { type: 'button' },
+  });
+  orgBtn.addEventListener('click', () => {
+    const updateEl = document.getElementById('update-event-id');
+    const orgEl = document.getElementById('org-event-id');
+    if (updateEl) updateEl.value = idStr;
+    if (orgEl) {
+      orgEl.value = idStr;
+      orgEl.focus();
+    }
+    showStatus(`Filled Update Event & Organizer REST Event ID with ${idStr}.`);
   });
   const reportBtn = createEl('button', {
     className: 'btn btn-primary btn-small',
@@ -1898,6 +2024,7 @@ function createEventQuickActions(eventId, title, startDate) {
   });
   group.appendChild(checkInBtn);
   group.appendChild(transcriptBtn);
+  group.appendChild(orgBtn);
   group.appendChild(reportBtn);
   return group;
 }
@@ -1951,10 +2078,20 @@ function showMcpResult(title, payload, workflowType = 'generic') {
   } else if (workflowType === 'moderation' && payload) {
     const items = Array.isArray(payload.items) ? payload.items : Array.isArray(payload.queue) ? payload.queue : [];
     const grid = createEl('div', { className: 'metrics-grid' });
-    const pendingCard = createEl('div', { className: 'metric-card' });
-    pendingCard.appendChild(createEl('p', { className: 'metric-label', text: 'Pending Items' }));
-    pendingCard.appendChild(createEl('p', { className: 'metric-value', text: String(payload.pendingCount ?? items.length) }));
-    grid.appendChild(pendingCard);
+    const countEntries = payload.counts
+      ? [
+          ['Total Awaiting', payload.counts.total ?? payload.pendingCount ?? items.length],
+          ['Flagged', payload.counts.flagged ?? 0],
+          ['Pending Approval', payload.counts.pending ?? 0],
+          ['Deletion Requests', payload.counts.deletionRequests ?? 0],
+        ]
+      : [['Pending Items', payload.pendingCount ?? items.length]];
+    for (const [label, value] of countEntries) {
+      const card = createEl('div', { className: 'metric-card' });
+      card.appendChild(createEl('p', { className: 'metric-label', text: label }));
+      card.appendChild(createEl('p', { className: 'metric-value', text: String(value) }));
+      grid.appendChild(card);
+    }
     nodes.push(grid);
 
     if (items.length > 0) {
@@ -2056,6 +2193,183 @@ function showMcpResult(title, payload, workflowType = 'generic') {
       }
       nodes.push(ul);
     }
+  } else if (workflowType === 'my-chapters' && payload && Array.isArray(payload.chapters)) {
+    if (payload.chapters.length === 0) {
+      nodes.push(createEl('p', { className: 'muted', text: 'No organized chapters returned by get_my_chapters.' }));
+    } else {
+      nodes.push(
+        createTable(
+          ['ID', 'Chapter', 'Role', 'Location', 'Action'],
+          payload.chapters.map((ch) => {
+            const setBtn = createEl('button', {
+              className: 'btn btn-primary btn-small',
+              text: 'Set Active',
+              attrs: { type: 'button' },
+            });
+            setBtn.addEventListener('click', () => {
+              setSessionChapter(
+                { id: String(ch.id), slug: ch.slug || '', title: ch.title || '', input: ch.slug || String(ch.id) },
+                { force: true },
+              );
+              showStatus(`Active session chapter set to "${ch.title || ch.id}".`);
+            });
+            const roleBadge = createEl('span', {
+              className: ch.isLead ? 'role-badge role-badge-lead' : 'role-badge',
+              text: ch.role || 'Organizer',
+            });
+            return [ch.id, ch.title || ch.slug || ch.id, roleBadge, [ch.city, ch.state, ch.country].filter(Boolean).join(', '), setBtn];
+          }),
+          'My organized chapters table',
+        ),
+      );
+    }
+  } else if (workflowType === 'recordings' && payload && Array.isArray(payload.recordings)) {
+    if (payload.recordings.length === 0) {
+      nodes.push(createEl('p', { className: 'muted', text: 'No cloud recordings returned for this event.' }));
+    } else {
+      nodes.push(
+        createTable(
+          ['ID', 'Title', 'Status', 'Duration (min)', 'Link'],
+          payload.recordings.map((rec) => [
+            rec.id ?? 'N/A',
+            rec.title || 'Recording',
+            rec.status || 'N/A',
+            rec.durationMinutes ?? 'N/A',
+            rec.url ? createSafeLink(rec.url, 'Open Recording') : 'N/A',
+          ]),
+          'Event recordings table',
+        ),
+      );
+    }
+  } else if (workflowType === 'analytics-dashboards-list' && payload && Array.isArray(payload.dashboards)) {
+    if (payload.dashboards.length === 0) {
+      nodes.push(createEl('p', { className: 'muted', text: 'No analytics dashboards available.' }));
+    } else {
+      nodes.push(
+        createTable(
+          ['Slug / ID', 'Title', 'Summary', 'Action'],
+          payload.dashboards.map((d) => {
+            const ref = d.slug || d.id || '';
+            const openBtn = createEl('button', {
+              className: 'btn btn-secondary btn-small',
+              text: 'Select Dashboard',
+              attrs: { type: 'button' },
+            });
+            openBtn.addEventListener('click', () => {
+              const inputEl = document.getElementById('analytics-dashboard-slug');
+              if (inputEl) {
+                inputEl.value = String(ref);
+                inputEl.focus();
+              }
+              showStatus(`Selected analytics dashboard "${ref}". Click Fetch Dashboard Rows to inspect.`);
+            });
+            return [ref || 'N/A', d.title || '', d.summary || '', ref ? openBtn : 'N/A'];
+          }),
+          'Analytics dashboards table',
+        ),
+      );
+    }
+  } else if (workflowType === 'analytics-dashboard' && payload && Array.isArray(payload.rows)) {
+    if (payload.rows.length === 0) {
+      nodes.push(createEl('p', { className: 'muted', text: `No rows returned for dashboard "${payload.dashboard}".` }));
+    } else {
+      const cols = Array.isArray(payload.columns) && payload.columns.length > 0
+        ? payload.columns
+        : Object.keys(payload.rows[0] || {});
+      nodes.push(
+        createTable(
+          cols,
+          payload.rows.slice(0, 100).map((row) => cols.map((col) => {
+            const val = row[col];
+            if (val === null || val === undefined) return '';
+            return typeof val === 'object' ? JSON.stringify(val) : String(val);
+          })),
+          'Analytics dashboard rows table',
+        ),
+      );
+    }
+  } else if (workflowType === 'moderation-counts' && payload) {
+    const grid = createEl('div', { className: 'metrics-grid' });
+    for (const [label, value] of [
+      ['Total Awaiting', payload.total ?? 0],
+      ['Flagged Posts', payload.flagged ?? 0],
+      ['Pending Approval', payload.pending ?? 0],
+      ['Deletion Requests', payload.deletionRequests ?? 0],
+    ]) {
+      const card = createEl('div', { className: 'metric-card' });
+      card.appendChild(createEl('p', { className: 'metric-label', text: label }));
+      card.appendChild(createEl('p', { className: 'metric-value', text: String(value) }));
+      grid.appendChild(card);
+    }
+    nodes.push(grid);
+  } else if (workflowType === 'organizer-tickets' && payload && Array.isArray(payload.tickets)) {
+    if (payload.tickets.length === 0) {
+      nodes.push(createEl('p', { className: 'muted', text: 'No tickets returned.' }));
+    } else {
+      nodes.push(
+        createTable(
+          ['ID', 'Title', 'Price', 'Sold', 'Capacity', 'Visible'],
+          payload.tickets.map((t) => [
+            t.id,
+            t.title,
+            `${t.currency || ''} ${t.price ?? 0}`.trim(),
+            t.sold ?? t.quantitySold ?? 'N/A',
+            t.capacity ?? t.quantity ?? 'Unlimited',
+            t.visible === false ? 'Hidden' : 'Yes',
+          ]),
+          'Organizer ticket tiers table',
+        ),
+      );
+    }
+  } else if (workflowType === 'organizer-discounts' && payload && Array.isArray(payload.discounts)) {
+    if (payload.discounts.length === 0) {
+      nodes.push(createEl('p', { className: 'muted', text: 'No discount codes returned.' }));
+    } else {
+      nodes.push(
+        createTable(
+          ['Code', 'Discount %', 'Amount', 'Used', 'Limit', 'Available'],
+          payload.discounts.map((d) => [
+            d.code,
+            `${d.discountPct ?? 0}%`,
+            d.discountAmount ?? 'N/A',
+            d.usedCount ?? 0,
+            d.totalCount ?? 'Unlimited',
+            d.availableCount ?? 'N/A',
+          ]),
+          'Organizer discount codes table',
+        ),
+      );
+    }
+  } else if (workflowType === 'organizer-cohost-candidates' && payload && Array.isArray(payload.chapters)) {
+    if (payload.chapters.length === 0) {
+      nodes.push(createEl('p', { className: 'muted', text: 'No eligible co-host chapters returned.' }));
+    } else {
+      nodes.push(
+        createTable(
+          ['ID', 'Chapter', 'Location', 'Action'],
+          payload.chapters.map((ch) => {
+            const addBtn = createEl('button', {
+              className: 'btn btn-secondary btn-small',
+              text: 'Queue ID',
+              attrs: { type: 'button' },
+            });
+            addBtn.addEventListener('click', () => {
+              const inputEl = document.getElementById('org-cohost-chapter-ids');
+              if (!inputEl) return;
+              const existing = inputEl.value.split(',').map((s) => s.trim()).filter(Boolean);
+              const nextId = String(ch.id);
+              if (!existing.includes(nextId)) {
+                existing.push(nextId);
+              }
+              inputEl.value = existing.join(', ');
+              showStatus(`Queued chapter ID ${nextId} for co-hosting.`);
+            });
+            return [ch.id, ch.title || ch.slug || ch.id, [ch.city, ch.state, ch.country].filter(Boolean).join(', '), addBtn];
+          }),
+          'Co-host candidate chapters table',
+        ),
+      );
+    }
   } else if (payload && typeof payload === 'object') {
     const kvEntries = Object.entries(payload)
       .filter(([, v]) => v !== undefined && (typeof v !== 'object' || v === null))
@@ -2132,25 +2446,382 @@ if (btnDraftFillNextWeek && draftStartInput) {
   });
 }
 
+const MCP_TOOL_SCOPES = {
+  add_reaction: ['forum:write'],
+  add_upvote: ['forum:write'],
+  apply_tag: ['forum:write'],
+  archive_tag: ['event:write', 'forum:write'],
+  checkin_attendee: ['attendee:write'],
+  create_category: ['forum:write'],
+  create_event: ['event:write'],
+  create_forum_comment: ['forum:write'],
+  create_forum_post: ['forum:write'],
+  create_newsletter: ['newsletter:write'],
+  create_tag: ['event:write', 'forum:write'],
+  delete_category: ['forum:write'],
+  delete_forum_comment: ['forum:write'],
+  delete_forum_post: ['forum:write'],
+  delete_newsletter: ['newsletter:write'],
+  delete_tag: ['event:write', 'forum:write'],
+  discard_homepage_draft: ['admin:write'],
+  fetch: ['chapter:read', 'event:read', 'forum:read'],
+  filter_discussions_by_tag: ['forum:read'],
+  flag_content: ['forum:write'],
+  follow_discussion: ['forum:follow'],
+  follow_tag: ['forum:follow'],
+  get_analytics_dashboard: ['analytics:read'],
+  get_categories: ['forum:read'],
+  get_chapter_members: ['chapter:read'],
+  get_chapter_team: ['chapter:read'],
+  get_chapters: ['chapter:read'],
+  get_discussion_follow_state: ['forum:read'],
+  get_event_attendees: ['attendee:read'],
+  get_event_recordings: ['recording:read'],
+  get_event_transcripts: ['recording:read'],
+  get_events: ['event:read'],
+  get_feature_flag_targeting: ['admin:read'],
+  get_feature_flags: ['admin:read'],
+  get_flagged_content: ['forum:moderate', 'forum:read'],
+  get_forum_comments: ['forum:read'],
+  get_forum_discussions: ['forum:read'],
+  get_forum_moderation_counts: ['forum:moderate', 'forum:read'],
+  get_homepage: ['admin:read'],
+  get_leaderboard: ['gamification:read'],
+  get_my_chapters: ['user:read'],
+  get_newsletter_audiences: ['newsletter:read'],
+  get_newsletters: ['newsletter:read'],
+  get_reactions: ['forum:read'],
+  get_settings: ['admin:read'],
+  get_style_settings: ['admin:read'],
+  get_tags: ['forum:read'],
+  list_analytics_dashboards: ['analytics:read'],
+  list_settings: ['admin:read'],
+  list_taxonomy_tags: ['event:read', 'forum:read'],
+  lock_discussion: ['forum:moderate', 'forum:write'],
+  mark_as_answer: ['forum:write'],
+  merge_discussions: ['forum:moderate'],
+  move_reply: ['forum:moderate'],
+  pin_reply: ['forum:moderate'],
+  publish_homepage: ['admin:write'],
+  read_event_transcript: ['recording:read'],
+  read_forum_discussion: ['forum:read'],
+  read_newsletter: ['newsletter:read'],
+  remove_reaction: ['forum:write'],
+  remove_tag: ['forum:write'],
+  remove_upvote: ['forum:write'],
+  reset_feature_flag: ['admin:write'],
+  resolve_flag: ['forum:moderate'],
+  search: ['chapter:read', 'event:read'],
+  search_events: ['event:read'],
+  search_members: ['admin:read'],
+  semantic_search: ['ai:read'],
+  set_feature_flag: ['admin:write'],
+  set_feature_flag_targeting: ['admin:write'],
+  set_setting: ['admin:read', 'admin:write'],
+  set_style_settings: ['admin:write'],
+  unarchive_tag: ['event:write', 'forum:write'],
+  unfollow_discussion: ['forum:follow'],
+  unfollow_tag: ['forum:follow'],
+  unlock_discussion: ['forum:moderate', 'forum:write'],
+  unpin_reply: ['forum:moderate'],
+  update_category: ['forum:write'],
+  update_event: ['event:write'],
+  update_forum_comment: ['forum:write'],
+  update_forum_post: ['forum:write'],
+  update_homepage_draft: ['admin:write'],
+  update_newsletter: ['newsletter:write'],
+  update_tag: ['event:write', 'forum:write'],
+  upload_style_image: ['admin:write'],
+};
+
+const DESTRUCTIVE_TOOL_PREFIX_RE = /^(delete_|discard_|reset_|publish_|merge_|archive_|unarchive_|resolve_|lock_|unlock_|set_feature_flag|set_style_settings|set_setting)/i;
+const WRITE_TOOL_PREFIX_RE = /^(create_|update_|checkin_|add_|remove_|apply_|flag_|follow_|unfollow_|mark_|move_|pin_|unpin_|upload_)/i;
+
+function classifyToolAccess(tool) {
+  const scopes = MCP_TOOL_SCOPES[tool.name] || [];
+  const desc = String(tool.description || '');
+  const isStaffOnly = /bevy staff only/i.test(desc) || scopes.some((s) => s.startsWith('admin:'));
+  const granted = new Set((latestHealth && Array.isArray(latestHealth.grantedScopes)) ? latestHealth.grantedScopes : []);
+  if (isStaffOnly) {
+    return { status: 'staff-only', label: 'Staff-Only', badgeClass: 'badge badge-warn', scopes };
+  }
+  if (granted.size > 0 && scopes.length > 0) {
+    const missing = scopes.filter((s) => !granted.has(s));
+    if (missing.length > 0) {
+      return { status: 'missing-scope', label: `Missing: ${missing.join(', ')}`, badgeClass: 'badge badge-err', scopes };
+    }
+    return { status: 'ready', label: 'Ready', badgeClass: 'badge badge-ok', scopes };
+  }
+  if (scopes.length > 0) {
+    return { status: 'unknown', label: scopes.join(', '), badgeClass: 'badge badge-neutral', scopes };
+  }
+  return { status: 'ready', label: 'Available', badgeClass: 'badge badge-ok', scopes: [] };
+}
+
+let discoveredMcpTools = [];
+let activeRunnerTool = null;
+let activeRunnerGetters = [];
+
+function openMcpToolRunner(tool) {
+  if (!mcpToolRunnerDialog || !tool) return;
+  activeRunnerTool = tool;
+  activeRunnerGetters = [];
+  mcpToolRunnerTitle.textContent = `Run Tool: ${tool.name}`;
+  mcpToolRunnerDesc.textContent = tool.description || 'Execute this MCP tool directly against the connected server.';
+  setGateBanner(mcpToolRunnerError, '');
+  if (mcpToolRunnerRawJson) mcpToolRunnerRawJson.value = '';
+
+  const access = classifyToolAccess(tool);
+  const metaNodes = [createEl('span', { className: access.badgeClass, text: access.label })];
+  if (DESTRUCTIVE_TOOL_PREFIX_RE.test(tool.name)) {
+    metaNodes.push(createEl('span', { className: 'badge badge-err', text: 'Confirmation Required' }));
+  } else if (WRITE_TOOL_PREFIX_RE.test(tool.name)) {
+    metaNodes.push(createEl('span', { className: 'badge badge-warn', text: 'Write Operation' }));
+  } else {
+    metaNodes.push(createEl('span', { className: 'badge badge-neutral', text: 'Read-Only' }));
+  }
+  mcpToolRunnerMeta.replaceChildren(...metaNodes);
+
+  const schema = tool.inputSchema && typeof tool.inputSchema === 'object' ? tool.inputSchema : {};
+  const properties = schema.properties && typeof schema.properties === 'object' ? schema.properties : {};
+  const requiredSet = new Set(Array.isArray(schema.required) ? schema.required : []);
+  const propEntries = Object.entries(properties);
+
+  if (propEntries.length === 0) {
+    mcpToolRunnerFields.replaceChildren(
+      createEl('p', { className: 'muted', text: 'This tool declares no structured input fields. Submit directly or pass Raw JSON arguments below.' }),
+    );
+  } else {
+    const fieldNodes = [];
+    for (const [key, rawProp] of propEntries) {
+      const prop = rawProp && typeof rawProp === 'object' ? rawProp : {};
+      const isRequired = requiredSet.has(key);
+      const propType = Array.isArray(prop.type) ? prop.type.find((t) => t !== 'null') || 'string' : (prop.type || 'string');
+      const inputId = `mcp-arg-${key}`;
+      const labelText = `${key}${isRequired ? ' *' : ''}${propType ? ` (${propType})` : ''}`;
+      const desc = typeof prop.description === 'string' ? prop.description : '';
+
+      if (propType === 'boolean') {
+        const wrap = createEl('div', { className: 'field field-checkbox' });
+        const input = createEl('input', { attrs: { id: inputId, type: 'checkbox' } });
+        const label = createEl('label', { text: labelText, attrs: { for: inputId } });
+        wrap.appendChild(input);
+        wrap.appendChild(label);
+        fieldNodes.push(wrap);
+        if (desc) fieldNodes.push(createEl('p', { className: 'help-text', text: desc }));
+        activeRunnerGetters.push(() => (input.checked ? [key, true] : isRequired ? [key, false] : null));
+      } else if (Array.isArray(prop.enum) && prop.enum.length > 0) {
+        const wrap = createEl('div', { className: 'field' });
+        wrap.appendChild(createEl('label', { text: labelText, attrs: { for: inputId } }));
+        const select = createEl('select', { attrs: { id: inputId, ...(isRequired ? { required: '' } : {}) } });
+        if (!isRequired) {
+          select.appendChild(createEl('option', { text: '(omit)', attrs: { value: '' } }));
+        }
+        for (const optVal of prop.enum) {
+          select.appendChild(createEl('option', { text: String(optVal), attrs: { value: String(optVal) } }));
+        }
+        wrap.appendChild(select);
+        if (desc) wrap.appendChild(createEl('p', { className: 'help-text', text: desc }));
+        fieldNodes.push(wrap);
+        activeRunnerGetters.push(() => {
+          if (select.value === '' && !isRequired) return null;
+          if (propType === 'number' || propType === 'integer') return [key, Number(select.value)];
+          return [key, select.value];
+        });
+      } else if (propType === 'number' || propType === 'integer') {
+        const wrap = createEl('div', { className: 'field' });
+        wrap.appendChild(createEl('label', { text: labelText, attrs: { for: inputId } }));
+        const input = createEl('input', { attrs: { id: inputId, type: 'number', ...(propType === 'integer' ? { step: '1' } : { step: 'any' }), ...(isRequired ? { required: '' } : {}) } });
+        wrap.appendChild(input);
+        if (desc) wrap.appendChild(createEl('p', { className: 'help-text', text: desc }));
+        fieldNodes.push(wrap);
+        activeRunnerGetters.push(() => {
+          const v = input.value.trim();
+          if (v === '') return null;
+          const n = Number(v);
+          if (!Number.isFinite(n)) throw new Error(`Field "${key}" must be a valid number.`);
+          return [key, n];
+        });
+      } else if (propType === 'object' || propType === 'array') {
+        const wrap = createEl('div', { className: 'field' });
+        wrap.appendChild(createEl('label', { text: labelText, attrs: { for: inputId } }));
+        const textarea = createEl('textarea', { attrs: { id: inputId, rows: '3', spellcheck: 'false', placeholder: propType === 'array' ? '[]' : '{}', ...(isRequired ? { required: '' } : {}) } });
+        wrap.appendChild(textarea);
+        if (desc) wrap.appendChild(createEl('p', { className: 'help-text', text: desc }));
+        fieldNodes.push(wrap);
+        activeRunnerGetters.push(() => {
+          const v = textarea.value.trim();
+          if (v === '') return null;
+          try {
+            return [key, JSON.parse(v)];
+          } catch {
+            throw new Error(`Field "${key}" must be valid JSON.`);
+          }
+        });
+      } else {
+        const wrap = createEl('div', { className: 'field' });
+        wrap.appendChild(createEl('label', { text: labelText, attrs: { for: inputId } }));
+        const input = createEl('input', { attrs: { id: inputId, type: 'text', ...(isRequired ? { required: '' } : {}) } });
+        wrap.appendChild(input);
+        if (desc) wrap.appendChild(createEl('p', { className: 'help-text', text: desc }));
+        fieldNodes.push(wrap);
+        activeRunnerGetters.push(() => {
+          const v = input.value.trim();
+          return v === '' && !isRequired ? null : [key, input.value];
+        });
+      }
+    }
+    mcpToolRunnerFields.replaceChildren(...fieldNodes);
+  }
+
+  mcpToolRunnerDialog.showModal();
+}
+
+if (btnToolRunnerClose) {
+  btnToolRunnerClose.addEventListener('click', () => mcpToolRunnerDialog.close());
+}
+if (btnToolRunnerCancel) {
+  btnToolRunnerCancel.addEventListener('click', () => mcpToolRunnerDialog.close());
+}
+if (formMcpToolRunner) {
+  formMcpToolRunner.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!activeRunnerTool) return;
+    await withBusyAction(btnToolRunnerSubmit, async () => {
+      setGateBanner(mcpToolRunnerError, '');
+      try {
+        let args = {};
+        const rawOverride = mcpToolRunnerRawJson ? mcpToolRunnerRawJson.value.trim() : '';
+        if (rawOverride !== '') {
+          let parsed;
+          try {
+            parsed = JSON.parse(rawOverride);
+          } catch {
+            throw new Error('Raw JSON Arguments Override must be valid JSON.');
+          }
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            throw new Error('Raw JSON Arguments Override must be a JSON object.');
+          }
+          args = parsed;
+        } else {
+          for (const getter of activeRunnerGetters) {
+            const pair = getter();
+            if (pair !== null) {
+              args[pair[0]] = pair[1];
+            }
+          }
+        }
+
+        const isDestructive = DESTRUCTIVE_TOOL_PREFIX_RE.test(activeRunnerTool.name);
+        const isWrite = WRITE_TOOL_PREFIX_RE.test(activeRunnerTool.name);
+        if (isDestructive || isWrite) {
+          const confirmed = await confirmAction({
+            title: isDestructive ? `Confirm Destructive Tool: ${activeRunnerTool.name}` : `Confirm Write Tool: ${activeRunnerTool.name}`,
+            message: `Execute "${activeRunnerTool.name}" against ${latestHealth && latestHealth.communityUrl ? latestHealth.communityUrl : 'the connected Bevy community'}?`,
+            confirmLabel: isDestructive ? 'Yes, Execute Tool' : 'Execute Write Tool',
+            destructive: isDestructive,
+          });
+          if (!confirmed) {
+            return;
+          }
+        }
+
+        const toolName = activeRunnerTool.name;
+        const data = await postJsonApi(`/api/mcp/tools/${encodeURIComponent(toolName)}/call`, { args });
+        mcpToolRunnerDialog.close();
+        showMcpResult(`MCP Tool: ${toolName}`, data.result, 'generic');
+        showStatus(`Executed MCP tool "${toolName}".`);
+      } catch (err) {
+        setGateBanner(mcpToolRunnerError, err.message);
+      }
+    });
+  });
+}
+
+function renderDiscoveredTools(filterQuery = '') {
+  const nodes = [];
+  const granted = (latestHealth && Array.isArray(latestHealth.grantedScopes)) ? latestHealth.grantedScopes : [];
+  if (granted.length > 0) {
+    const strip = createEl('div', { className: 'tool-scope-strip' });
+    strip.appendChild(createEl('strong', { text: 'Granted OAuth Scopes:' }));
+    for (const scope of granted) {
+      strip.appendChild(createEl('span', { className: 'badge badge-ok', text: scope }));
+    }
+    nodes.push(strip);
+  }
+
+  const filterRow = createEl('div', { className: 'filter-row' });
+  const filterInput = createEl('input', {
+    attrs: {
+      type: 'search',
+      placeholder: 'Filter tools by name or description...',
+      'aria-label': 'Filter discovered MCP tools',
+      value: filterQuery,
+    },
+  });
+  const countLabel = createEl('span', { className: 'promo-count-label', text: '' });
+  filterRow.appendChild(filterInput);
+  filterRow.appendChild(countLabel);
+  nodes.push(filterRow);
+
+  const tableHost = createEl('div');
+  nodes.push(tableHost);
+
+  const updateFilteredTable = (q) => {
+    const needle = String(q || '').trim().toLowerCase();
+    const filtered = needle
+      ? discoveredMcpTools.filter(
+          (t) =>
+            String(t.name || '').toLowerCase().includes(needle) ||
+            String(t.description || '').toLowerCase().includes(needle),
+        )
+      : discoveredMcpTools;
+    countLabel.textContent = `Showing ${filtered.length} of ${discoveredMcpTools.length} tools`;
+    if (filtered.length === 0) {
+      tableHost.replaceChildren(createEl('p', { className: 'muted', text: 'No tools match your filter.' }));
+      return;
+    }
+    tableHost.replaceChildren(
+      createTable(
+        ['Tool Name', 'Description', 'Scope / Status', 'Action'],
+        filtered.map((t) => {
+          const access = classifyToolAccess(t);
+          const runBtn = createEl('button', {
+            className: 'btn btn-secondary btn-small',
+            text: 'Run Tool',
+            attrs: { type: 'button' },
+          });
+          runBtn.addEventListener('click', () => openMcpToolRunner(t));
+          return [
+            t.name,
+            t.description || '',
+            createEl('span', { className: access.badgeClass, text: access.label }),
+            runBtn,
+          ];
+        }),
+        'Discovered MCP tools table',
+      ),
+    );
+  };
+
+  filterInput.addEventListener('input', () => updateFilteredTable(filterInput.value));
+  updateFilteredTable(filterQuery);
+  mcpToolsOutput.replaceChildren(...nodes);
+}
+
 const btnMcpTools = document.getElementById('btn-mcp-tools');
 btnMcpTools.addEventListener('click', async () => {
   await withBusyAction(btnMcpTools, async () => {
     clearBanners();
     try {
       const data = await fetchJsonApi('/api/mcp/tools');
-      const tools = Array.isArray(data.tools) ? data.tools : [];
-      if (tools.length === 0) {
+      discoveredMcpTools = Array.isArray(data.tools) ? data.tools : [];
+      if (discoveredMcpTools.length === 0) {
         mcpToolsOutput.replaceChildren(createEl('p', { className: 'muted', text: 'No MCP tools returned.' }));
         return;
       }
-      mcpToolsOutput.replaceChildren(
-        createTable(
-          ['Tool Name', 'Description'],
-          tools.map((t) => [t.name, t.description || '']),
-          'Discovered MCP tools table',
-        ),
-      );
-      showStatus(`Discovered ${tools.length} MCP tool(s).`);
+      renderDiscoveredTools('');
+      showStatus(`Discovered ${discoveredMcpTools.length} MCP tool(s). Click Run Tool on any row to execute it.`);
     } catch (err) {
       showError(err.message);
     }
@@ -2386,6 +3057,289 @@ formMcpTranscripts.addEventListener('submit', async (event) => {
     }
   });
 });
+
+// Phase 3: Update Event, Recordings, Analytics Dashboards, Moderation Counts & My Chapters
+const formMcpUpdateEvent = document.getElementById('form-mcp-update-event');
+if (formMcpUpdateEvent) {
+  formMcpUpdateEvent.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submitBtn = event.submitter || formMcpUpdateEvent.querySelector('button[type="submit"]');
+    await withBusyAction(submitBtn, async () => {
+      clearBanners();
+      try {
+        const eventId = document.getElementById('update-event-id').value.trim();
+        if (!eventId) throw new Error('Enter an Event ID to update.');
+        const confirmed = await confirmAction({
+          title: 'Confirm Event Update',
+          message: `Apply updates to event ${eventId} via MCP update_event?`,
+          confirmLabel: 'Update Event',
+          destructive: false,
+        });
+        if (!confirmed) return;
+        const payload = {
+          eventId,
+          title: document.getElementById('update-event-title').value.trim() || undefined,
+          status: document.getElementById('update-event-status').value.trim() || undefined,
+          eventType: document.getElementById('update-event-type').value.trim() || undefined,
+          startDate: document.getElementById('update-event-start').value.trim() || undefined,
+          endDate: document.getElementById('update-event-end').value.trim() || undefined,
+          description: document.getElementById('update-event-desc').value.trim() || undefined,
+        };
+        if (document.getElementById('update-event-virtual').checked) {
+          payload.isVirtual = true;
+        }
+        if (document.getElementById('update-event-cohosting').checked) {
+          payload.allowsCohosting = true;
+        }
+        const result = await postJsonApi('/api/mcp/workflows/update-event', payload);
+        showMcpResult('Updated Event Result', result, 'generic');
+        showStatus(`Updated event ${eventId}.`);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  });
+}
+
+const formMcpRecordings = document.getElementById('form-mcp-recordings');
+if (formMcpRecordings) {
+  formMcpRecordings.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submitBtn = event.submitter || formMcpRecordings.querySelector('button[type="submit"]');
+    await withBusyAction(submitBtn, async () => {
+      clearBanners();
+      try {
+        const eventId = document.getElementById('recordings-event-id').value.trim();
+        const result = await postJsonApi('/api/mcp/workflows/recordings', { eventId });
+        showMcpResult(`Recordings for Event ${eventId}`, result, 'recordings');
+        showStatus(`Loaded ${result.recordings ? result.recordings.length : 0} recording(s).`);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  });
+}
+
+const btnListAnalyticsDashboards = document.getElementById('btn-list-analytics-dashboards');
+if (btnListAnalyticsDashboards) {
+  btnListAnalyticsDashboards.addEventListener('click', async () => {
+    await withBusyAction(btnListAnalyticsDashboards, async () => {
+      clearBanners();
+      try {
+        const chapterId = document.getElementById('analytics-chapter-id').value.trim() || undefined;
+        const result = await postJsonApi('/api/mcp/workflows/analytics-dashboard', { chapterId });
+        showMcpResult('Analytics Dashboards', result, 'analytics-dashboards-list');
+        showStatus(`Found ${result.dashboards ? result.dashboards.length : 0} analytics dashboard(s).`);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  });
+}
+
+const formMcpAnalyticsDashboard = document.getElementById('form-mcp-analytics-dashboard');
+if (formMcpAnalyticsDashboard) {
+  formMcpAnalyticsDashboard.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submitBtn = event.submitter || formMcpAnalyticsDashboard.querySelector('button[type="submit"]');
+    await withBusyAction(submitBtn, async () => {
+      clearBanners();
+      try {
+        const dashboard = document.getElementById('analytics-dashboard-slug').value.trim() || undefined;
+        const chapterId = document.getElementById('analytics-chapter-id').value.trim() || undefined;
+        const result = await postJsonApi('/api/mcp/workflows/analytics-dashboard', { dashboard, chapterId });
+        if (!dashboard) {
+          showMcpResult('Analytics Dashboards', result, 'analytics-dashboards-list');
+          showStatus(`Found ${result.dashboards ? result.dashboards.length : 0} analytics dashboard(s).`);
+        } else {
+          showMcpResult(`Analytics Dashboard: ${dashboard}`, result, 'analytics-dashboard');
+          showStatus(`Loaded ${result.rows ? result.rows.length : 0} row(s) from dashboard "${dashboard}".`);
+        }
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  });
+}
+
+const btnMcpModerationCounts = document.getElementById('btn-mcp-moderation-counts');
+if (btnMcpModerationCounts) {
+  btnMcpModerationCounts.addEventListener('click', async () => {
+    await withBusyAction(btnMcpModerationCounts, async () => {
+      clearBanners();
+      try {
+        const result = await postJsonApi('/api/mcp/workflows/moderation-counts', {});
+        showMcpResult('Forum Moderation Counts', result, 'moderation-counts');
+        showStatus(`Moderation totals: ${result.total ?? 0} awaiting review.`);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  });
+}
+
+const btnMcpMyChapters = document.getElementById('btn-mcp-my-chapters');
+if (btnMcpMyChapters) {
+  btnMcpMyChapters.addEventListener('click', async () => {
+    await withBusyAction(btnMcpMyChapters, async () => {
+      clearBanners();
+      try {
+        const result = await fetchJsonApi('/api/mcp/my-chapters');
+        showMcpResult('My Organized Chapters', result, 'my-chapters');
+        showStatus(`Found ${result.chapters ? result.chapters.length : 0} organized chapter(s).`);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  });
+}
+
+// Phase 4: Authenticated Organizer REST (/api/organizer/*)
+function requireOrgEventId() {
+  const el = document.getElementById('org-event-id');
+  const val = el ? el.value.trim() : '';
+  if (!val) {
+    if (el) el.focus();
+    throw new Error('Enter an Event ID in the Organizer REST card first.');
+  }
+  return val;
+}
+
+const btnOrgTickets = document.getElementById('btn-org-tickets');
+if (btnOrgTickets) {
+  btnOrgTickets.addEventListener('click', async () => {
+    await withBusyAction(btnOrgTickets, async () => {
+      clearBanners();
+      try {
+        const eventId = requireOrgEventId();
+        const result = await fetchJsonApi(`/api/organizer/events/${encodeURIComponent(eventId)}/tickets`);
+        showMcpResult(`Organizer Tickets (Event ${eventId})`, result, 'organizer-tickets');
+        showStatus(`Loaded ${result.tickets ? result.tickets.length : 0} ticket tier(s).`);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  });
+}
+
+const btnOrgDiscounts = document.getElementById('btn-org-discounts');
+if (btnOrgDiscounts) {
+  btnOrgDiscounts.addEventListener('click', async () => {
+    await withBusyAction(btnOrgDiscounts, async () => {
+      clearBanners();
+      try {
+        const eventId = requireOrgEventId();
+        const result = await fetchJsonApi(`/api/organizer/events/${encodeURIComponent(eventId)}/discounts`);
+        showMcpResult(`Organizer Discounts (Event ${eventId})`, result, 'organizer-discounts');
+        showStatus(`Loaded ${result.discounts ? result.discounts.length : 0} discount code(s).`);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  });
+}
+
+const btnOrgCohostCandidates = document.getElementById('btn-org-cohost-candidates');
+if (btnOrgCohostCandidates) {
+  btnOrgCohostCandidates.addEventListener('click', async () => {
+    await withBusyAction(btnOrgCohostCandidates, async () => {
+      clearBanners();
+      try {
+        const eventId = requireOrgEventId();
+        const result = await fetchJsonApi(`/api/organizer/events/${encodeURIComponent(eventId)}/cohost-candidates`);
+        showMcpResult(`Eligible Co-host Chapters (Event ${eventId})`, result, 'organizer-cohost-candidates');
+        showStatus(`Found ${result.chapters ? result.chapters.length : 0} eligible co-host chapter(s).`);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  });
+}
+
+async function submitSetCohosting(allowsCohosting, triggerBtn) {
+  await withBusyAction(triggerBtn, async () => {
+    clearBanners();
+    try {
+      const eventId = requireOrgEventId();
+      const confirmed = await confirmAction({
+        title: allowsCohosting ? 'Enable Co-hosting?' : 'Disable Co-hosting?',
+        message: `${allowsCohosting ? 'Enable' : 'Disable'} co-hosting on event ${eventId} via PATCH /api/event/${eventId}/?`,
+        confirmLabel: allowsCohosting ? 'Enable Co-hosting' : 'Disable Co-hosting',
+        destructive: false,
+      });
+      if (!confirmed) return;
+      const result = await postJsonApi(`/api/organizer/events/${encodeURIComponent(eventId)}/cohosting`, {
+        allowsCohosting,
+      });
+      showMcpResult(`Co-hosting Setting Updated (Event ${eventId})`, result, 'generic');
+      showStatus(`Set allows_cohosting=${allowsCohosting} for event ${eventId}.`);
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+}
+
+const btnOrgEnableCohosting = document.getElementById('btn-org-enable-cohosting');
+if (btnOrgEnableCohosting) {
+  btnOrgEnableCohosting.addEventListener('click', () => submitSetCohosting(true, btnOrgEnableCohosting));
+}
+const btnOrgDisableCohosting = document.getElementById('btn-org-disable-cohosting');
+if (btnOrgDisableCohosting) {
+  btnOrgDisableCohosting.addEventListener('click', () => submitSetCohosting(false, btnOrgDisableCohosting));
+}
+
+const btnOrgAddCohosts = document.getElementById('btn-org-add-cohosts');
+if (btnOrgAddCohosts) {
+  btnOrgAddCohosts.addEventListener('click', async () => {
+    await withBusyAction(btnOrgAddCohosts, async () => {
+      clearBanners();
+      try {
+        const eventId = requireOrgEventId();
+        const rawIds = (document.getElementById('org-cohost-chapter-ids')?.value || '').trim();
+        const chapterIds = rawIds.split(',').map((s) => s.trim()).filter(Boolean);
+        if (chapterIds.length === 0) {
+          throw new Error('Enter one or more comma-separated chapter IDs (or load co-host candidates and click Queue ID).');
+        }
+        const confirmed = await confirmAction({
+          title: 'Add Co-host Chapters?',
+          message: `Add chapter(s) [${chapterIds.join(', ')}] as co-hosts on event ${eventId}?`,
+          confirmLabel: 'Add Co-hosts',
+          destructive: false,
+        });
+        if (!confirmed) return;
+        const result = await postJsonApi(`/api/organizer/events/${encodeURIComponent(eventId)}/cohosts`, { chapterIds });
+        showMcpResult(`Added Co-hosts (Event ${eventId})`, result, 'generic');
+        showStatus(`Added ${chapterIds.length} co-host chapter(s) to event ${eventId}.`);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  });
+}
+
+const btnOrgAddAllCohosts = document.getElementById('btn-org-add-all-cohosts');
+if (btnOrgAddAllCohosts) {
+  btnOrgAddAllCohosts.addEventListener('click', async () => {
+    await withBusyAction(btnOrgAddAllCohosts, async () => {
+      clearBanners();
+      try {
+        const eventId = requireOrgEventId();
+        const confirmed = await confirmAction({
+          title: 'Add ALL Chapters as Co-hosts?',
+          message: `This will call POST /api/add_all_chapters_as_event_cohosts/ for event ${eventId}, adding every eligible chapter in your community as a co-host.`,
+          confirmLabel: 'Yes, Add All Chapters',
+          destructive: true,
+        });
+        if (!confirmed) return;
+        const result = await postJsonApi(`/api/organizer/events/${encodeURIComponent(eventId)}/cohosts`, { addAll: true });
+        showMcpResult(`Added All Chapters as Co-hosts (Event ${eventId})`, result, 'generic');
+        showStatus(`Added all eligible chapters as co-hosts for event ${eventId}.`);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  });
+}
 
 // Event & Chapter Reports
 const reportOutput = document.getElementById('report-output');

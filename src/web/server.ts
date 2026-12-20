@@ -573,14 +573,24 @@ export function createWebServer(
     mcpEndpoint: string | null;
     authenticated: boolean;
     hasOrganizerSession: boolean;
+    grantedScopes: string[];
     redirectUri: string;
   }> => {
     let authenticated = false;
     let resolvedMcpEndpoint = activeConfig.mcpEndpoint ?? null;
+    let grantedScopes: string[] = [];
     if (activeConfig.communityUrl || activeConfig.mcpEndpoint) {
       try {
         const token = await oauthClient.getValidAccessToken();
         authenticated = Boolean(token);
+        if (authenticated) {
+          const stored = await oauthClient.getStoredToken().catch(() => null);
+          if (stored && typeof stored.scope === 'string' && stored.scope.trim() !== '') {
+            grantedScopes = Array.from(
+              new Set(stored.scope.split(/\s+/).map((s) => s.trim()).filter(Boolean)),
+            ).sort();
+          }
+        }
         if (!resolvedMcpEndpoint) {
           resolvedMcpEndpoint = await oauthClient.resolveEndpoint().catch(() => null);
         }
@@ -595,7 +605,26 @@ export function createWebServer(
       mcpEndpoint: resolvedMcpEndpoint,
       authenticated,
       hasOrganizerSession: Boolean(activeConfig.organizerSessionId),
+      grantedScopes,
       redirectUri: getEffectiveRedirectUri(),
+    };
+  };
+
+  const requireOrganizerAuth = async (): Promise<{
+    sessionId?: string;
+    oauthAccessToken?: string | null;
+  }> => {
+    const sessionId = activeConfig.organizerSessionId?.trim() || undefined;
+    const oauthAccessToken = await oauthClient.getValidAccessToken().catch(() => null);
+    if (!sessionId && !oauthAccessToken) {
+      throw new McpAuthError(
+        'AUTH_REQUIRED',
+        'Organizer REST endpoint requires either a Bevy OAuth sign-in token or an organizer sessionid cookie.',
+      );
+    }
+    return {
+      ...(sessionId ? { sessionId } : {}),
+      ...(oauthAccessToken ? { oauthAccessToken } : {}),
     };
   };
 
@@ -1111,11 +1140,141 @@ export function createWebServer(
         return;
       }
 
+      // Authenticated Organizer REST Routes (/api/organizer/*)
+      const orgTicketsMatch = /^\/api\/organizer\/events\/([^/]+)\/tickets$/.exec(pathname);
+      if (method === 'GET' && orgTicketsMatch) {
+        assertCommunityUrl(activeConfig);
+        const eventId = decodeURIComponent(orgTicketsMatch[1]!);
+        const auth = await requireOrganizerAuth();
+        const tickets = await organizerApiClient.getEventTickets(eventId, auth);
+        sendJsonResponse(res, 200, { eventId, tickets });
+        return;
+      }
+
+      const orgDiscountsMatch = /^\/api\/organizer\/events\/([^/]+)\/discounts$/.exec(pathname);
+      if (method === 'GET' && orgDiscountsMatch) {
+        assertCommunityUrl(activeConfig);
+        const eventId = decodeURIComponent(orgDiscountsMatch[1]!);
+        const auth = await requireOrganizerAuth();
+        const discounts = await organizerApiClient.getEventDiscounts(eventId, auth);
+        sendJsonResponse(res, 200, { eventId, discounts });
+        return;
+      }
+
+      const orgCohostCandidatesMatch =
+        /^\/api\/organizer\/events\/([^/]+)\/cohost-candidates$/.exec(pathname);
+      if (method === 'GET' && orgCohostCandidatesMatch) {
+        assertCommunityUrl(activeConfig);
+        const eventId = decodeURIComponent(orgCohostCandidatesMatch[1]!);
+        const auth = await requireOrganizerAuth();
+        const chapters = await organizerApiClient.listCohostCandidateChapters(eventId, auth);
+        sendJsonResponse(res, 200, { eventId, chapters });
+        return;
+      }
+
+      const orgCohostingMatch = /^\/api\/organizer\/events\/([^/]+)\/cohosting$/.exec(pathname);
+      if (method === 'POST' && orgCohostingMatch) {
+        const csrf = validatePostCsrf(req);
+        if (!csrf.ok) {
+          sendJsonResponse(res, csrf.status, {
+            error: { code: csrf.code, message: csrf.message },
+          });
+          return;
+        }
+        assertCommunityUrl(activeConfig);
+        const eventId = decodeURIComponent(orgCohostingMatch[1]!);
+        const body = await readJsonBody(req);
+        const allowsCohosting = asOptionalBoolean(body.allowsCohosting);
+        if (allowsCohosting === undefined) {
+          throw new ConfigError(
+            'CONFIG_INVALID',
+            'cohosting requires boolean allowsCohosting.',
+          );
+        }
+        const auth = await requireOrganizerAuth();
+        const result = await organizerApiClient.setEventAllowsCohosting(
+          eventId,
+          allowsCohosting,
+          auth,
+        );
+        sendJsonResponse(res, 200, result);
+        return;
+      }
+
+      const orgCohostsMatch = /^\/api\/organizer\/events\/([^/]+)\/cohosts$/.exec(pathname);
+      if (method === 'POST' && orgCohostsMatch) {
+        const csrf = validatePostCsrf(req);
+        if (!csrf.ok) {
+          sendJsonResponse(res, csrf.status, {
+            error: { code: csrf.code, message: csrf.message },
+          });
+          return;
+        }
+        assertCommunityUrl(activeConfig);
+        const eventId = decodeURIComponent(orgCohostsMatch[1]!);
+        const body = await readJsonBody(req);
+        const auth = await requireOrganizerAuth();
+
+        if (body.addAll === true) {
+          const result = await organizerApiClient.addAllChaptersAsCohosts(eventId, auth);
+          sendJsonResponse(res, 200, result);
+          return;
+        }
+
+        const rawChapterIds = Array.isArray(body.chapterIds) ? body.chapterIds : [];
+        const chapterIds = rawChapterIds
+          .map((item) => asOptionalId(item))
+          .filter((item): item is string | number => item !== undefined);
+        if (chapterIds.length === 0) {
+          throw new ConfigError(
+            'CONFIG_INVALID',
+            'cohosts requires chapterIds (non-empty array) or addAll: true.',
+          );
+        }
+        const result = await organizerApiClient.addCohostChapters(eventId, chapterIds, auth);
+        sendJsonResponse(res, 200, result);
+        return;
+      }
+
       // MCP Routes
       if (method === 'GET' && pathname === '/api/mcp/tools') {
         assertCommunityUrl(activeConfig);
         const tools = await workflowService.listTools(true);
         sendJsonResponse(res, 200, { tools });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/mcp/my-chapters') {
+        assertCommunityUrl(activeConfig);
+        const chapters = await workflowService.getMyChapters();
+        sendJsonResponse(res, 200, { chapters, source: 'mcp' });
+        return;
+      }
+
+      const mcpToolCallMatch = /^\/api\/mcp\/tools\/([^/]+)\/call$/.exec(pathname);
+      if (method === 'POST' && mcpToolCallMatch) {
+        const csrf = validatePostCsrf(req);
+        if (!csrf.ok) {
+          sendJsonResponse(res, csrf.status, {
+            error: { code: csrf.code, message: csrf.message },
+          });
+          return;
+        }
+        assertCommunityUrl(activeConfig);
+        const toolName = decodeURIComponent(mcpToolCallMatch[1]!);
+        const body = await readJsonBody(req);
+        let args: Record<string, unknown> = {};
+        if (body.args !== undefined) {
+          if (!body.args || typeof body.args !== 'object' || Array.isArray(body.args)) {
+            throw new ConfigError(
+              'CONFIG_INVALID',
+              'Tool call "args" must be a JSON object.',
+            );
+          }
+          args = body.args as Record<string, unknown>;
+        }
+        const result = await workflowService.callToolByName(toolName, args);
+        sendJsonResponse(res, 200, { toolName, result });
         return;
       }
 
@@ -1308,6 +1467,62 @@ export function createWebServer(
             const transcripts = await workflowService.listEventTranscripts(eventId);
             sendJsonResponse(res, 200, { eventId, transcripts });
           }
+          return;
+        }
+
+        if (workflow === 'my-chapters') {
+          const chapters = await workflowService.getMyChapters();
+          sendJsonResponse(res, 200, { chapters, source: 'mcp' });
+          return;
+        }
+
+        if (workflow === 'update-event') {
+          const eventId = asOptionalId(body.eventId);
+          if (eventId === undefined) {
+            throw new ConfigError('CONFIG_INVALID', 'update-event requires eventId.');
+          }
+          const updated = await workflowService.updateChapterEvent({
+            eventId,
+            title: asOptionalString(body.title),
+            description: asOptionalString(body.description),
+            startDate: asOptionalString(body.startDate),
+            endDate: asOptionalString(body.endDate),
+            status: asOptionalString(body.status),
+            isVirtual: asOptionalBoolean(body.isVirtual),
+            allowsCohosting: asOptionalBoolean(body.allowsCohosting),
+            eventType: asOptionalString(body.eventType),
+          });
+          sendJsonResponse(res, 200, updated);
+          return;
+        }
+
+        if (workflow === 'recordings') {
+          const eventId = asOptionalId(body.eventId);
+          if (eventId === undefined) {
+            throw new ConfigError('CONFIG_INVALID', 'recordings requires eventId.');
+          }
+          const recordings = await workflowService.getEventRecordings(eventId);
+          sendJsonResponse(res, 200, { eventId, recordings });
+          return;
+        }
+
+        if (workflow === 'analytics-dashboard') {
+          const dashboard = asOptionalId(body.dashboard ?? body.slug ?? body.id);
+          if (dashboard === undefined) {
+            const dashboards = await workflowService.listAnalyticsDashboards(
+              asOptionalId(body.chapterId),
+            );
+            sendJsonResponse(res, 200, { dashboards });
+            return;
+          }
+          const data = await workflowService.getAnalyticsDashboard(dashboard);
+          sendJsonResponse(res, 200, data);
+          return;
+        }
+
+        if (workflow === 'moderation-counts') {
+          const counts = await workflowService.getModerationCounts();
+          sendJsonResponse(res, 200, counts);
           return;
         }
 

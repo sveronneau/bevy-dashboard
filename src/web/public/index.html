@@ -556,7 +556,127 @@
             </div>
           </form>
         </section>
+
+        <section class="card">
+          <span class="card-eyebrow">Workflow 8</span>
+          <h2>8. Update Event</h2>
+          <p class="help-text">Modify an existing event via MCP <code>update_event</code> (requires <code>event:write</code> scope).</p>
+          <form id="form-mcp-update-event" class="stack-form">
+            <div class="form-row">
+              <div class="field">
+                <label for="update-event-id">Event ID</label>
+                <input id="update-event-id" name="eventId" type="text" required placeholder="e.g. 128961">
+              </div>
+              <div class="field">
+                <label for="update-event-title">New Title (optional)</label>
+                <input id="update-event-title" name="title" type="text" placeholder="Leave blank to keep">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="field">
+                <label for="update-event-status">Status (optional)</label>
+                <input id="update-event-status" name="status" type="text" placeholder="Draft or Published">
+              </div>
+              <div class="field">
+                <label for="update-event-type">Event Type (optional)</label>
+                <input id="update-event-type" name="eventType" type="text" placeholder="Workshop">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="field">
+                <label for="update-event-start">Start Date ISO (optional)</label>
+                <input id="update-event-start" name="startDate" type="text" placeholder="2026-11-10T18:00:00Z">
+              </div>
+              <div class="field">
+                <label for="update-event-end">End Date ISO (optional)</label>
+                <input id="update-event-end" name="endDate" type="text" placeholder="2026-11-10T20:00:00Z">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="field field-checkbox">
+                <input id="update-event-virtual" name="isVirtual" type="checkbox">
+                <label for="update-event-virtual">Mark as virtual</label>
+              </div>
+              <div class="field field-checkbox">
+                <input id="update-event-cohosting" name="allowsCohosting" type="checkbox">
+                <label for="update-event-cohosting">Allow co-hosting</label>
+              </div>
+            </div>
+            <div class="field">
+              <label for="update-event-desc">Description (optional)</label>
+              <textarea id="update-event-desc" name="description" rows="2"></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Update Event</button>
+          </form>
+        </section>
+
+        <section class="card">
+          <span class="card-eyebrow">Workflows 9 &amp; 10</span>
+          <h2>9. Recordings &amp; 10. Analytics Dashboards</h2>
+          <form id="form-mcp-recordings" class="inline-form">
+            <div class="field">
+              <label for="recordings-event-id">Event ID (virtual recordings)</label>
+              <input id="recordings-event-id" name="eventId" type="text" required placeholder="e.g. 128961">
+            </div>
+            <button type="submit" class="btn btn-primary">Load Recordings</button>
+          </form>
+
+          <hr class="divider">
+
+          <form id="form-mcp-analytics-dashboard" class="stack-form">
+            <div class="form-row">
+              <div class="field">
+                <label for="analytics-dashboard-slug">Dashboard Slug or ID (blank to list all)</label>
+                <input id="analytics-dashboard-slug" name="dashboard" type="text" placeholder="e.g. event-overview">
+              </div>
+              <div class="field">
+                <label for="analytics-chapter-id">Chapter ID (optional)</label>
+                <input id="analytics-chapter-id" name="chapterId" type="text" placeholder="e.g. 954">
+              </div>
+            </div>
+            <div class="form-actions">
+              <button type="button" id="btn-list-analytics-dashboards" class="btn btn-secondary">List Dashboards</button>
+              <button type="submit" class="btn btn-primary">Fetch Dashboard Rows</button>
+            </div>
+          </form>
+
+          <hr class="divider">
+
+          <div class="form-actions">
+            <button type="button" id="btn-mcp-moderation-counts" class="btn btn-secondary">Get Moderation Counts</button>
+            <button type="button" id="btn-mcp-my-chapters" class="btn btn-secondary">Get My Chapters</button>
+          </div>
+        </section>
       </div>
+
+      <section class="card card-org-rest">
+        <span class="card-eyebrow">Authenticated Organizer REST API</span>
+        <h2>Organizer REST: Cohosting, Tickets &amp; Discounts</h2>
+        <p class="help-text">Uses <code>/api/organizer/*</code> with your Bevy OAuth token or RAM-only <code>sessionid</code> cookie (separate from unauthenticated read-only Public Explorer routes).</p>
+        <form id="form-org-rest" class="stack-form">
+          <div class="form-row">
+            <div class="field">
+              <label for="org-event-id">Event ID</label>
+              <input id="org-event-id" name="eventId" type="text" required placeholder="e.g. 128961">
+            </div>
+            <div class="field">
+              <label for="org-cohost-chapter-ids">Chapter IDs to Add as Co-hosts (comma-separated)</label>
+              <input id="org-cohost-chapter-ids" name="chapterIds" type="text" placeholder="e.g. 102, 205">
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="button" id="btn-org-tickets" class="btn btn-secondary">Load Tickets</button>
+            <button type="button" id="btn-org-discounts" class="btn btn-secondary">Load Discounts</button>
+            <button type="button" id="btn-org-cohost-candidates" class="btn btn-secondary">Load Co-host Candidates</button>
+          </div>
+          <div class="form-actions">
+            <button type="button" id="btn-org-enable-cohosting" class="btn btn-secondary">Enable Co-hosting</button>
+            <button type="button" id="btn-org-disable-cohosting" class="btn btn-secondary">Disable Co-hosting</button>
+            <button type="button" id="btn-org-add-cohosts" class="btn btn-primary">Add Selected Co-hosts</button>
+            <button type="button" id="btn-org-add-all-cohosts" class="btn btn-danger">Add All Chapters as Co-hosts</button>
+          </div>
+        </form>
+      </section>
     </section>
 
     <!-- Panel 3: Event Reports -->
@@ -779,6 +899,47 @@
         </div>
       </form>
       <div id="chapter-picker-results" class="output-area finder-results"></div>
+    </div>
+  </dialog>
+
+  <dialog id="mcp-tool-runner-dialog" closedby="any" aria-labelledby="mcp-tool-runner-title">
+    <div class="dialog-header">
+      <h2 id="mcp-tool-runner-title">Run MCP Tool</h2>
+      <button type="button" id="btn-tool-runner-close" class="btn btn-secondary" autofocus aria-label="Close tool runner dialog">Close</button>
+    </div>
+    <div class="dialog-body">
+      <p id="mcp-tool-runner-desc" class="help-text"></p>
+      <div id="mcp-tool-runner-meta" class="scope-badge-row"></div>
+      <div id="mcp-tool-runner-error" class="banner banner-error" role="alert" aria-live="assertive" hidden></div>
+      <form id="form-mcp-tool-runner" class="stack-form">
+        <div id="mcp-tool-runner-fields" class="stack-form"></div>
+        <details class="advanced-settings">
+          <summary>Raw JSON Arguments Override (optional)</summary>
+          <div class="field advanced-settings-body">
+            <label for="mcp-tool-runner-raw-json">JSON Object Payload</label>
+            <textarea id="mcp-tool-runner-raw-json" rows="5" spellcheck="false" placeholder="{}"></textarea>
+            <p class="help-text">When non-empty, this JSON object replaces the generated form fields above.</p>
+          </div>
+        </details>
+        <div class="form-actions">
+          <button type="submit" id="btn-tool-runner-submit" class="btn btn-primary">Execute Tool</button>
+          <button type="button" id="btn-tool-runner-cancel" class="btn btn-secondary">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="confirm-action-dialog" closedby="any" aria-labelledby="confirm-action-title">
+    <div class="dialog-header">
+      <h2 id="confirm-action-title">Confirm Action</h2>
+      <button type="button" id="btn-confirm-close" class="btn btn-secondary" aria-label="Cancel and close confirmation dialog">Close</button>
+    </div>
+    <div class="dialog-body">
+      <p id="confirm-action-message" class="confirm-dialog-message"></p>
+      <div class="form-actions">
+        <button type="button" id="btn-confirm-cancel" class="btn btn-secondary" autofocus>Cancel</button>
+        <button type="button" id="btn-confirm-accept" class="btn btn-primary">Confirm</button>
+      </div>
     </div>
   </dialog>
 

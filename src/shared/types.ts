@@ -195,6 +195,7 @@ export interface ModerationQueueResult {
   pendingCount: number;
   items: ModerationItem[];
   resolvedItem?: ModerationItem;
+  counts?: ModerationCounts;
 }
 
 export interface ChapterInfoUpdateInput {
@@ -401,8 +402,77 @@ export interface EventForecastAnalytics {
 
 export interface AnalyticsDashboardSummary {
   id?: number | string;
+  slug?: string;
   title: string;
   summary?: string;
+}
+
+export interface MyChapterMembership {
+  id: number | string;
+  title: string;
+  slug?: string;
+  role?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  url?: string;
+  isLead?: boolean;
+}
+
+export interface UpdateEventInput {
+  eventId: string | number;
+  title?: string;
+  description?: string;
+  startDate?: string;
+  endDate?: string;
+  status?: string;
+  isVirtual?: boolean;
+  allowsCohosting?: boolean;
+  eventType?: string;
+}
+
+export interface EventRecording {
+  id?: string | number;
+  eventId?: string | number;
+  title?: string;
+  url?: string;
+  durationMinutes?: number | null;
+  status?: string;
+  createdAt?: string;
+}
+
+export interface ModerationCounts {
+  flagged: number;
+  pending: number;
+  deletionRequests: number;
+  total: number;
+}
+
+export interface AnalyticsDashboardData {
+  dashboard: string;
+  title?: string;
+  columns: string[];
+  rows: Array<Record<string, unknown>>;
+  raw?: unknown;
+}
+
+export interface CohostCandidateChapter {
+  id: number | string;
+  title: string;
+  slug?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  url?: string;
+}
+
+export interface OrganizerCohostResult {
+  eventId: string | number;
+  allowsCohosting?: boolean;
+  addedChapters?: Array<string | number>;
+  addedAll?: boolean;
+  results?: unknown[];
+  raw?: unknown;
 }
 
 export interface EventReport {

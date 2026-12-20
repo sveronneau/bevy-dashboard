@@ -15,7 +15,7 @@ When opened in a browser, the dashboard starts with a guided two-step onboarding
    - If OAuth returns an error (such as Dynamic Client Registration HTTP 400), the error renders inline and opens the collapsible **Advanced sign-in options** drawer so the user can enter a custom Community URL, OAuth Client ID, or RAM-only `sessionid` cookie.
 2. **Step 2 — Select Your Chapter (`#gate-step-chapter`)**:
    - Shown automatically once OAuth completes (`health.authenticated === true`) if no session chapter is selected yet.
-   - Queries `/api/public/chapters` immediately and lets the organizer search or enter their chapter slug/ID (e.g., `gdg-montreal` or `954`).
+   - When authenticated and no search query is entered, calls `GET /api/mcp/my-chapters` (`get_my_chapters`) first to show **Your Organized Chapters** with role badges (e.g. `Lead Organizer`), falling back silently to `/api/public/chapters` when empty, unavailable, or searching across all chapters.
    - Selecting a chapter sets `sessionChapter`, resolves both slug and numeric ID, dismisses the gate, and pre-fills Public Explorer, Event Reports, and Community Assistant MCP forms.
 
 Signing out (`#btn-gate-logout` or `#btn-auth-logout`) clears tokens and `bevy_manager_gate_skip_public`, returning the user to Step 1.
@@ -101,15 +101,18 @@ All operations in this tab call strictly read-only `/api/public/*` endpoints (`G
 
 Requires OAuth 2.1 authentication (`#badge-auth` connected):
 - **Unauthenticated Callout (`#mcp-auth-callout`)**: Displays an inline warning and **Go to Connection & Auth** button when `health.authenticated` is false.
-- **MCP Server Tools (`#btn-mcp-tools`)**: Calls `GET /api/mcp/tools` and renders discovered tool names/descriptions in `#mcp-tools-output`.
-- **Prominent Workflow Result Card (`#mcp-result-card`)**: Positioned directly below `MCP Server Tools` and auto-scrolled into view on completion (respecting `prefers-reduced-motion`). Renders structured DOM tables/KPIs/action buttons (quick links into Check-In, Transcripts, Event Reports, and Moderation pre-fill) above a collapsible `<details class="raw-json-details">` Raw JSON Payload.
-- **6 Cards Covering All 7 Workflows** (each submits `POST /api/mcp/workflows/:workflow`):
+- **MCP Server Tools & Dynamic Tool Runner (`#btn-mcp-tools`)**: Calls `GET /api/mcp/tools`, displays granted OAuth scopes from `/api/health`, provides a live filter input, tags each tool with a scope/access badge (`Ready`, `Missing: <scope>`, or `Staff-Only`), and adds a **Run Tool** button opening `<dialog id="mcp-tool-runner-dialog" closedby="any">` with schema-driven form inputs (plus Raw JSON override) targeting `POST /api/mcp/tools/:toolName/call`. Write and destructive tools are gated through `<dialog id="confirm-action-dialog" closedby="any">`.
+- **Prominent Workflow Result Card (`#mcp-result-card`)**: Positioned directly below `MCP Server Tools` and auto-scrolled into view on completion (respecting `prefers-reduced-motion`). Renders structured DOM tables/KPIs/action buttons (quick links into Check-In, Transcripts/Recordings, Update Event/Organizer REST, Event Reports, and Moderation pre-fill) above a collapsible `<details class="raw-json-details">` Raw JSON Payload.
+- **Dedicated Workflow Cards** (each submits `POST /api/mcp/workflows/:workflow` or `GET /api/mcp/my-chapters`):
   1. `1. Draft Chapter Event` (`#form-mcp-draft`) -> `draft-event` (includes `#draft-start-picker` `datetime-local` sync, **Fill Next Week (+7d)** helper, and ISO 8601 validation)
   2. `2. Look Up Chapter Events` (`#form-mcp-lookup`) -> `lookup-events`
   3. `3. Attendee Check-In & Attendance` (`#form-mcp-checkin` + `#btn-mcp-attendance-summary`) -> `checkin` (explicit mutual requirement cue + client-side validation requiring `attendeeId` or `registrationId` for check-in; Event ID only for summary)
-  4. `4. Moderation Queue` (`#form-mcp-moderation`) -> `moderation` (list queue or resolve with `approve` / `reject` / `flag`)
+  4. `4. Moderation Queue` (`#form-mcp-moderation`) -> `moderation` (list queue or resolve with `approve` / `reject` / `flag`; enriched with `get_forum_moderation_counts` when available)
   5. `5. Chapter Info` (`#form-mcp-chapter-info`) -> `chapter-info` (read-only when optional fields are blank; updates when any field is populated)
   6. `6. Search & 7. Virtual Transcripts` (`#form-mcp-search` -> `search`, `#btn-list-transcripts` / `#form-mcp-transcripts` -> `transcripts`)
+  7. `8. Update Event` (`#form-mcp-update-event` -> `update-event`, confirmed via `#confirm-action-dialog`)
+  8. `9. Recordings & 10. Analytics Dashboards` (`#form-mcp-recordings` -> `recordings`, `#btn-list-analytics-dashboards` / `#form-mcp-analytics-dashboard` -> `analytics-dashboard`, plus **Get Moderation Counts** and **Get My Chapters** buttons)
+- **Authenticated Organizer REST API Card (`#form-org-rest`, `.card-org-rest`)**: Clearly separated from read-only `/api/public/*` routes; calls `/api/organizer/events/:id/*` to load tickets, discounts, and eligible co-host chapters, toggle `allows_cohosting`, and add selected or all chapters as co-hosts (all mutations confirmed via `#confirm-action-dialog`).
 
 ### 4.3 Tab 3: Event Reports (`#tab-reports` / `#panel-reports`)
 
@@ -164,7 +167,7 @@ When `format === 'html'`, the dashboard renders a rich preview **without** using
 
 ## 5. Native Modal Dialogs & Form Validation
 
-- **Native `<dialog id="detail-dialog" closedby="any">` & `<dialog id="chapter-picker-dialog" closedby="any">`**:
+- **Native `<dialog id="detail-dialog" closedby="any">`, `<dialog id="chapter-picker-dialog" closedby="any">`, `<dialog id="mcp-tool-runner-dialog" closedby="any">`, & `<dialog id="confirm-action-dialog" closedby="any">`**:
   - Use native top-layer `.showModal()`, `closedby="any"` light-dismiss with a shared `wireDialogBackdropClose()` `pointerdown`/`pointerup` fallback, and progressive `100dvh` height limits (`100vh` fallback) for mobile browsers.
   - Explicitly omits `role="dialog"` and `aria-modal="true"` (implicit on native modal `<dialog>`).
   - Scroll containment uses `dialog:modal { overscroll-behavior: contain; }` without `body:has(dialog[open])`.

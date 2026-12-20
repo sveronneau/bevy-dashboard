@@ -228,4 +228,75 @@ describe('BevyOrganizerApiClient', () => {
     assert.equal(sessionAttempt.warnings.length, 1);
     assert.ok(!sessionAttempt.warnings[0]!.includes('super-secret-session-cookie'));
   });
+
+  it('supports standalone tickets, discounts, cohost candidate listing, PATCH allows_cohosting, and POST cohosts', async () => {
+    const requests: Array<{ method: string; url: string; body: string }> = [];
+    const mock = await startMockServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+      req.on('end', () => {
+        const body = Buffer.concat(chunks).toString('utf8');
+        requests.push({ method: req.method ?? '', url: req.url ?? '', body });
+
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        if (req.url?.startsWith('/api/chapters_user_can_add_as_cohost/')) {
+          res.end(JSON.stringify({ results: [{ id: 102, title: 'GDG Ottawa', slug: 'gdg-ottawa', city: 'Ottawa' }] }));
+          return;
+        }
+        if (req.url?.startsWith('/api/event/128961/') && req.method === 'PATCH') {
+          res.end(JSON.stringify({ id: 128961, allows_cohosting: true }));
+          return;
+        }
+        if (req.url?.startsWith('/api/cohosted_event/') && req.method === 'POST') {
+          res.end(JSON.stringify({ ok: true, id: 77 }));
+          return;
+        }
+        if (req.url?.startsWith('/api/add_all_chapters_as_event_cohosts/') && req.method === 'POST') {
+          res.end(JSON.stringify({ ok: true, added: 15 }));
+          return;
+        }
+        if (req.url?.startsWith('/api/ticket/')) {
+          res.end(JSON.stringify({ results: [{ id: 1, title: 'GA', price: 25, total_count: 100, available_count: 60 }] }));
+          return;
+        }
+        if (req.url?.startsWith('/api/discount/')) {
+          res.end(JSON.stringify({ results: [{ id: 9, code: 'EARLY20', discount_percent: 20, total_count: 50, available_count: 40 }] }));
+          return;
+        }
+        res.end(JSON.stringify({ results: [] }));
+      });
+    });
+
+    const client = new BevyOrganizerApiClient(makeConfig(mock.baseUrl));
+    const opts = { sessionId: 'secret-sess-id' };
+
+    // Missing auth throws AUTH_REQUIRED
+    await assert.rejects(() => client.listCohostCandidateChapters(128961), /requires either/);
+
+    const candidates = await client.listCohostCandidateChapters(128961, opts);
+    assert.equal(candidates.length, 1);
+    assert.equal(candidates[0]?.slug, 'gdg-ottawa');
+
+    const patchRes = await client.setEventAllowsCohosting(128961, true, opts);
+    assert.equal(patchRes.allowsCohosting, true);
+
+    const addRes = await client.addCohostChapters(128961, [102, 205], opts);
+    assert.deepEqual(addRes.addedChapters, [102, 205]);
+    assert.equal(addRes.results?.length, 2);
+
+    const addAllRes = await client.addAllChaptersAsCohosts(128961, opts);
+    assert.equal(addAllRes.addedAll, true);
+
+    const tickets = await client.getEventTickets(128961, opts);
+    assert.equal(tickets.length, 1);
+    assert.equal(tickets[0]?.title, 'GA');
+
+    const discounts = await client.getEventDiscounts(128961, opts);
+    assert.equal(discounts.length, 1);
+    assert.equal(discounts[0]?.code, 'EARLY20');
+
+    assert.ok(requests.some((r) => r.method === 'PATCH' && r.body.includes('"allows_cohosting":true')));
+    assert.ok(requests.some((r) => r.method === 'POST' && r.url === '/api/cohosted_event/'));
+    assert.ok(requests.some((r) => r.method === 'POST' && r.url === '/api/add_all_chapters_as_event_cohosts/'));
+  });
 });

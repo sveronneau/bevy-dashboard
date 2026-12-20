@@ -1,5 +1,6 @@
 import { McpTransportError } from '../shared/errors.js';
 import type {
+  AnalyticsDashboardData,
   AnalyticsDashboardSummary,
   AttendanceSummary,
   BevyAgendaItem,
@@ -15,13 +16,17 @@ import type {
   CommunitySearchResult,
   DraftEventInput,
   DraftEventResult,
+  EventRecording,
   LookupEventsInput,
+  ModerationCounts,
   ModerationItem,
   ModerationQueueInput,
   ModerationQueueResult,
+  MyChapterMembership,
   SummarizeTranscriptInput,
   TranscriptListing,
   TranscriptSummary,
+  UpdateEventInput,
 } from '../shared/types.js';
 import type { McpClient, McpToolCallResult, McpToolDefinition } from './client.js';
 
@@ -487,6 +492,230 @@ export class OrganizerWorkflowService {
     return this.cachedTools;
   }
 
+  async callToolByName(
+    toolName: string,
+    args: Record<string, unknown> = {},
+  ): Promise<McpToolCallResult> {
+    const cleanName = toolName.trim();
+    if (!cleanName) {
+      throw new McpTransportError('MCP_TOOL_NOT_FOUND', 'Tool name must not be empty.');
+    }
+    const tools = await this.listTools();
+    const available = new Set(tools.map((t) => t.name));
+    if (!available.has(cleanName)) {
+      throw new McpTransportError(
+        'MCP_TOOL_NOT_FOUND',
+        `MCP tool "${cleanName}" is not exposed by the connected server.`,
+        { details: { toolName: cleanName, availableTools: Array.from(available) } },
+      );
+    }
+    return this.client.callTool(cleanName, args);
+  }
+
+  async getMyChapters(): Promise<MyChapterMembership[]> {
+    const toolName = await this.resolveToolName([
+      'get_my_chapters',
+      'list_my_chapters',
+    ]);
+    const res = await this.client.callTool(toolName, {});
+    const { data } = extractToolPayload(res);
+    const rawItems = extractArrayField(data, ['chapters', 'results', 'items']);
+    const memberships: MyChapterMembership[] = [];
+
+    for (const raw of rawItems) {
+      const r = asRecord(raw);
+      if (!r) continue;
+      const chapterRec = asRecord(r.chapter);
+      const id =
+        asOptionalId(r.id ?? r.pk ?? r.chapter_id ?? r.chapterId) ??
+        asOptionalId(chapterRec?.id ?? chapterRec?.pk);
+      const title =
+        asOptionalString(r.title ?? r.name ?? r.chapter_title) ??
+        asOptionalString(chapterRec?.title ?? chapterRec?.name);
+      if (id === undefined || !title) {
+        continue;
+      }
+      const role = asOptionalString(r.role ?? r.team_role ?? r.member_role);
+      const isLead =
+        asOptionalBoolean(r.is_lead ?? r.isLead ?? r.is_chapter_leader) ??
+        (role ? /\blead\b/i.test(role) : undefined);
+      memberships.push({
+        id,
+        title,
+        ...(asOptionalString(r.slug ?? r.chapter_slug ?? chapterRec?.slug) !== undefined
+          ? { slug: asOptionalString(r.slug ?? r.chapter_slug ?? chapterRec?.slug) }
+          : {}),
+        ...(role !== undefined ? { role } : {}),
+        ...(asOptionalString(r.city ?? chapterRec?.city) !== undefined
+          ? { city: asOptionalString(r.city ?? chapterRec?.city) }
+          : {}),
+        ...(asOptionalString(r.state ?? chapterRec?.state) !== undefined
+          ? { state: asOptionalString(r.state ?? chapterRec?.state) }
+          : {}),
+        ...(asOptionalString(r.country ?? chapterRec?.country) !== undefined
+          ? { country: asOptionalString(r.country ?? chapterRec?.country) }
+          : {}),
+        ...(asOptionalString(r.url ?? chapterRec?.url) !== undefined
+          ? { url: asOptionalString(r.url ?? chapterRec?.url) }
+          : {}),
+        ...(isLead !== undefined ? { isLead } : {}),
+      });
+    }
+
+    return memberships;
+  }
+
+  async updateChapterEvent(input: UpdateEventInput): Promise<BevyEvent> {
+    const toolName = await this.resolveToolName([
+      'update_event',
+      'edit_event',
+    ]);
+    const res = await this.client.callTool(toolName, {
+      eventId: input.eventId,
+      event_id: input.eventId,
+      ...(input.title !== undefined ? { title: input.title } : {}),
+      ...(input.description !== undefined ? { description: input.description } : {}),
+      ...(input.startDate !== undefined
+        ? { startDate: input.startDate, start_date: input.startDate }
+        : {}),
+      ...(input.endDate !== undefined
+        ? { endDate: input.endDate, end_date: input.endDate }
+        : {}),
+      ...(input.status !== undefined ? { status: input.status } : {}),
+      ...(input.isVirtual !== undefined
+        ? { isVirtual: input.isVirtual, is_virtual: input.isVirtual }
+        : {}),
+      ...(input.allowsCohosting !== undefined
+        ? {
+            allowsCohosting: input.allowsCohosting,
+            allows_cohosting: input.allowsCohosting,
+          }
+        : {}),
+      ...(input.eventType !== undefined
+        ? { eventType: input.eventType, event_type: input.eventType }
+        : {}),
+    });
+
+    const { data } = extractToolPayload(res);
+    const rec = asRecord(data);
+    const eventRec = rec?.event ?? data;
+    const normalized = normalizeEventAllowlist(eventRec);
+    if (normalized) {
+      return normalized;
+    }
+    return {
+      id: input.eventId,
+      title: input.title ?? `Event ${input.eventId}`,
+      status: input.status,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      isVirtual: input.isVirtual,
+      allowsCohosting: input.allowsCohosting ?? false,
+      eventType: input.eventType,
+      speakers: [],
+      agenda: [],
+      cohostedEvents: [],
+    };
+  }
+
+  async getEventRecordings(eventId: string | number): Promise<EventRecording[]> {
+    const toolName = await this.resolveToolName([
+      'get_event_recordings',
+      'list_event_recordings',
+    ]);
+    const res = await this.client.callTool(toolName, {
+      eventId,
+      event_id: eventId,
+    });
+    const { data } = extractToolPayload(res);
+    const rawItems = extractArrayField(data, ['recordings', 'items', 'results']);
+    const out: EventRecording[] = [];
+    for (const raw of rawItems) {
+      const r = asRecord(raw);
+      if (!r) continue;
+      out.push({
+        ...(asOptionalId(r.id ?? r.recording_id) !== undefined
+          ? { id: asOptionalId(r.id ?? r.recording_id) }
+          : {}),
+        eventId: asOptionalId(r.eventId ?? r.event_id) ?? eventId,
+        ...(asOptionalString(r.title ?? r.name) !== undefined
+          ? { title: asOptionalString(r.title ?? r.name) }
+          : {}),
+        ...(asOptionalString(r.url ?? r.download_url ?? r.playback_url) !== undefined
+          ? { url: asOptionalString(r.url ?? r.download_url ?? r.playback_url) }
+          : {}),
+        durationMinutes:
+          asOptionalNumber(r.durationMinutes ?? r.duration_minutes) ?? null,
+        ...(asOptionalString(r.status) !== undefined
+          ? { status: asOptionalString(r.status) }
+          : {}),
+        ...(asOptionalString(r.createdAt ?? r.created_at) !== undefined
+          ? { createdAt: asOptionalString(r.createdAt ?? r.created_at) }
+          : {}),
+      });
+    }
+    return out;
+  }
+
+  async getAnalyticsDashboard(
+    slugOrId: string | number,
+  ): Promise<AnalyticsDashboardData> {
+    const toolName = await this.resolveToolName([
+      'get_analytics_dashboard',
+      'read_analytics_dashboard',
+    ]);
+    const res = await this.client.callTool(toolName, {
+      slug: slugOrId,
+      dashboard: slugOrId,
+      dashboard_id: slugOrId,
+      id: slugOrId,
+    });
+    const { data } = extractToolPayload(res);
+    const rec = asRecord(data);
+    const rawRows = extractArrayField(data, ['rows', 'data', 'results', 'items']);
+    const rows = rawRows
+      .map((row) => asRecord(row))
+      .filter((row): row is Record<string, unknown> => row !== null);
+
+    let columns: string[] = [];
+    if (rec && Array.isArray(rec.columns)) {
+      columns = rec.columns.filter((c): c is string => typeof c === 'string');
+    } else if (rows.length > 0) {
+      columns = Object.keys(rows[0]!);
+    }
+
+    return {
+      dashboard: String(slugOrId),
+      ...(asOptionalString(rec?.title ?? rec?.name) !== undefined
+        ? { title: asOptionalString(rec?.title ?? rec?.name) }
+        : {}),
+      columns,
+      rows,
+      raw: data ?? undefined,
+    };
+  }
+
+  async getModerationCounts(): Promise<ModerationCounts> {
+    const toolName = await this.resolveToolName([
+      'get_forum_moderation_counts',
+      'get_moderation_counts',
+    ]);
+    const res = await this.client.callTool(toolName, {});
+    const { data } = extractToolPayload(res);
+    const rec = asRecord(data) ?? {};
+    const flagged = asOptionalNumber(rec.flagged ?? rec.flagged_count) ?? 0;
+    const pending = asOptionalNumber(rec.pending ?? rec.pending_count) ?? 0;
+    const deletionRequests =
+      asOptionalNumber(rec.deletion_requests ?? rec.deletionRequests) ?? 0;
+    const explicitTotal = asOptionalNumber(rec.total);
+    return {
+      flagged,
+      pending,
+      deletionRequests,
+      total: explicitTotal ?? flagged + pending + deletionRequests,
+    };
+  }
+
   private async resolveToolName(candidates: string[]): Promise<string> {
     const tools = await this.listTools();
     const available = new Set(tools.map((t) => t.name));
@@ -767,6 +996,9 @@ export class OrganizerWorkflowService {
         ...(asOptionalId(r.id ?? r.dashboard_id) !== undefined
           ? { id: asOptionalId(r.id ?? r.dashboard_id) }
           : {}),
+        ...(asOptionalString(r.slug) !== undefined
+          ? { slug: asOptionalString(r.slug) }
+          : {}),
         title,
         ...(asOptionalString(r.summary ?? r.description) !== undefined
           ? { summary: asOptionalString(r.summary ?? r.description) }
@@ -816,15 +1048,37 @@ export class OrganizerWorkflowService {
     const resolvedItemRaw = rec ? rec.resolvedItem ?? rec.resolved_item ?? rec.item : undefined;
     const resolvedItem = normalizeModerationItem(resolvedItemRaw) ?? undefined;
 
-    const pendingCount =
+    let pendingCount =
       asOptionalNumber(rec?.pendingCount) ??
       asOptionalNumber(rec?.pending_count) ??
       items.filter((i) => i.status.toLowerCase() === 'pending').length;
+
+    let counts: ModerationCounts | undefined;
+    if (!hasDecision) {
+      const countsTool = await this.hasTool([
+        'get_forum_moderation_counts',
+        'get_moderation_counts',
+      ]);
+      if (countsTool) {
+        try {
+          counts = await this.getModerationCounts();
+          if (
+            asOptionalNumber(rec?.pendingCount) === undefined &&
+            asOptionalNumber(rec?.pending_count) === undefined
+          ) {
+            pendingCount = counts.total;
+          }
+        } catch {
+          counts = undefined;
+        }
+      }
+    }
 
     return {
       pendingCount: pendingCount ?? items.length,
       items,
       ...(resolvedItem ? { resolvedItem } : {}),
+      ...(counts ? { counts } : {}),
     };
   }
 

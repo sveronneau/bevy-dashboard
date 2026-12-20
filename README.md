@@ -196,7 +196,7 @@ Start the server (`npm start` or `node dist/src/cli/index.js serve`) and open `h
 | Method & Path | Query / Body Parameters | Behavior & Notes |
 |---|---|---|
 | `GET /`, `/index.html`, `/styles.css`, `/app.js` | — | Serves dashboard assets (`Cache-Control: no-cache`, `STRICT_CSP_HEADER`). |
-| `GET /api/health` | — | Returns `{ ok, configured, communityUrl, mcpEndpoint, authenticated, hasOrganizerSession, redirectUri }` (works before `communityUrl` is set). `redirectUri` defaults to RFC 8252 loopback `http://127.0.0.1:<port>/api/auth/callback` even when bound to a non-loopback `serverHost`. |
+| `GET /api/health` | — | Returns `{ ok, configured, communityUrl, mcpEndpoint, authenticated, hasOrganizerSession, grantedScopes, redirectUri }` (works before `communityUrl` is set). `redirectUri` defaults to RFC 8252 loopback `http://127.0.0.1:<port>/api/auth/callback` even when bound to a non-loopback `serverHost`. |
 | `GET /api/config` | — | Returns `sanitizeConfig(activeConfig)` (`hasOrganizerSession` boolean; zero secrets/tokens). |
 | `POST /api/config` | JSON `RuntimeConfigPatch` | Applies mutable runtime config in memory, rebuilds clients, clears pending logins, returns `{ ok, config, health }`. Rejects immutable keys (`tokenStorePath`, `serverHost`, `serverPort`) with `400`. |
 | `POST /api/config/reset` | `{}` | Restores server startup configuration and returns `{ ok, config, health }`. |
@@ -210,7 +210,14 @@ Start the server (`npm start` or `node dist/src/cli/index.js serve`) and open `h
 | `GET /api/public/events/:id` | — | Returns full `EventSnapshot`. |
 | `GET /api/public/events/:id/cohosts` | — | Returns all pages of co-hosted chapter records. |
 | `GET /api/mcp/tools` | — | Lists discovered MCP server tools (`{ tools }`). |
-| `POST /api/mcp/workflows/:workflow` | JSON workflow payload | `:workflow` in `draft-event`, `lookup-events`, `checkin` (supports `action: "summary"` / `summaryOnly: true`), `moderation`, `chapter-info`, `search`, `transcripts` (`summarize: true` / `action: "summarize"` / `transcriptId`). Unknown workflow returns `404 UNKNOWN_WORKFLOW`. |
+| `GET /api/mcp/my-chapters` | — | Lists chapters the authenticated user organizes via `get_my_chapters` (`{ chapters, source: 'mcp' }`). |
+| `POST /api/mcp/tools/:toolName/call` | `{ args?: object }` | Generic schema-driven MCP tool execution against the connected server (CSRF-protected; validates tool exists in live catalog). |
+| `POST /api/mcp/workflows/:workflow` | JSON workflow payload | `:workflow` in `draft-event`, `lookup-events`, `checkin` (supports `action: "summary"` / `summaryOnly: true`), `moderation` (enriched with `get_forum_moderation_counts` when available), `chapter-info`, `search`, `transcripts`, `my-chapters`, `update-event`, `recordings`, `analytics-dashboard`, `moderation-counts`. Unknown workflow returns `404 UNKNOWN_WORKFLOW`. |
+| `GET /api/organizer/events/:id/tickets` | — | Authenticated REST read of event tickets (`BEVY_SESSION_ID` or OAuth token; `401 AUTH_REQUIRED` otherwise). |
+| `GET /api/organizer/events/:id/discounts` | — | Authenticated REST read of event discount codes. |
+| `GET /api/organizer/events/:id/cohost-candidates` | — | Authenticated REST list of eligible co-host chapters (`/api/chapters_user_can_add_as_cohost/`). |
+| `POST /api/organizer/events/:id/cohosting` | `{ allowsCohosting: boolean }` | Authenticated CSRF-protected `PATCH /api/event/:id/` toggling `allows_cohosting`. |
+| `POST /api/organizer/events/:id/cohosts` | `{ chapterIds: (string\|number)[] }` or `{ addAll: true }` | Authenticated CSRF-protected `POST /api/cohosted_event/` or `/api/add_all_chapters_as_event_cohosts/`. |
 | `GET /api/reports/event/:id` | `format=json\|markdown\|csv\|html`, `includeMcp=true\|false`, `download=true\|false` | Generates single event report (`attachment` on `download=true`, `csv`, or `markdown`; `inline` otherwise). |
 | `GET /api/reports/chapter/:chapter` | `format=json\|markdown\|csv\|html`, `includeMcp=true\|false`, `download=true\|false`, `year=<YYYY>\|all` | Generates chapter rollup report (`year` `1970..2100` or `all`). |
 
@@ -225,7 +232,7 @@ Start the server (`npm start` or `node dist/src/cli/index.js serve`) and open `h
 - **Zero Unsafe DOM Sinks or Inline Style Mutations**: `scripts/lint.mjs` fails if `app.js` uses `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, or `setAttribute('style', ...)`.
 - **MWG Invariants Enforced by `scripts/lint.mjs`**:
   - `<meta name="color-scheme" content="light dark">` and `<meta name="text-scale" content="scale">` in `index.html`.
-  - Native `<dialog id="detail-dialog" closedby="any">` and `<dialog id="chapter-picker-dialog" closedby="any">` without redundant `role="dialog"` or `aria-modal`.
+  - Native `<dialog id="detail-dialog" closedby="any">`, `<dialog id="chapter-picker-dialog" closedby="any">`, `<dialog id="mcp-tool-runner-dialog" closedby="any">`, and `<dialog id="confirm-action-dialog" closedby="any">` without redundant `role="dialog"` or `aria-modal`.
   - `dialog:modal { overscroll-behavior: contain; }` in `styles.css`, with no `body:has(dialog[open])` scroll locks or `html { font-size: ... }` root overrides.
   - Repository hygiene scan blocking personal user paths, GitHub tokens, and API key literals.
 - **CSRF & Login-CSRF Defenses**: All mutating `POST` routes require `Content-Type: application/json`, a `1 MB` max body, trusted `Host` (matching active host & bound port), matching `Origin` (when present), and `Sec-Fetch-Site` rejecting `cross-site` / `same-site`. OAuth login binds single-use `state` to the `HttpOnly; SameSite=Lax` `bevy_oauth_bind` cookie verified via `crypto.timingSafeEqual`.

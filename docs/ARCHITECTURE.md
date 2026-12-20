@@ -280,7 +280,7 @@ Route-specific framing and CSP headers:
 
 ### 5.2 CSRF & Login-CSRF Protections
 
-Every mutating `POST` route (`/api/config`, `/api/config/reset`, `/api/auth/login`, `/api/auth/complete`, `/api/auth/logout`, `/api/mcp/workflows/:workflow`) runs `validatePostCsrf(req)` and `readJsonBody(req)`:
+Every mutating `POST` route (`/api/config`, `/api/config/reset`, `/api/auth/login`, `/api/auth/complete`, `/api/auth/logout`, `/api/mcp/tools/:toolName/call`, `/api/mcp/workflows/:workflow`, `/api/organizer/events/:id/cohosting`, `/api/organizer/events/:id/cohosts`) runs `validatePostCsrf(req)` and `readJsonBody(req)`:
 1. **`Host` Validation (`403 CSRF_INVALID_HOST`)**: Permits only `127.0.0.1`, `localhost`, `[::1]`, `::1`, or the configured non-wildcard `serverHost`, and verifies the port (when specified) matches the listening server port.
 2. **`Sec-Fetch-Site` Check (`403 CSRF_SEC_FETCH_SITE`)**: Rejects `cross-site` and `same-site` requests.
 3. **`Origin` Check (`403 CSRF_INVALID_ORIGIN` / `403 CSRF_CROSS_ORIGIN`)**: When an `Origin` header is present, it must parse cleanly and match the validated `Host` origin exactly.
@@ -339,14 +339,33 @@ Requires `communityUrl` and a valid OAuth token (returns `401 AUTH_REQUIRED` if 
 | Method & Path | Request Body / Params | Response (`200 OK`) |
 |---|---|---|
 | `GET /api/mcp/tools` | — | `{ tools: McpToolDefinition[] }` (forces fresh `tools/list`) |
+| `GET /api/mcp/my-chapters` | — | `{ chapters: MyChapterMembership[], source: 'mcp' }` |
+| `POST /api/mcp/tools/:toolName/call` | Optional `{ args: Record<string, unknown> }` | `{ toolName, result: McpToolCallResult }` (validates tool exists in live catalog; CSRF-protected) |
 | `POST /api/mcp/workflows/draft-event` | Required: `chapterId`, `title`, `startDate`; Optional: `endDate`, `description`, `isVirtual`, `eventType` | `DraftEventResult` |
 | `POST /api/mcp/workflows/lookup-events` | Required: `chapterId`; Optional: `status`, `query`, `limit` | `{ events: BevyEvent[] }` |
 | `POST /api/mcp/workflows/checkin` | Required: `eventId`; Either `action: "summary"` / `summaryOnly: true`, OR `attendeeId` / `registrationId` + optional `checkedIn` (default `true`) | `AttendanceSummary` or `CheckInResult` |
-| `POST /api/mcp/workflows/moderation` | Optional: `chapterId`, `status`, `itemId`, `decision` (`approve\|reject\|flag`), `note` | `ModerationQueueResult` |
+| `POST /api/mcp/workflows/moderation` | Optional: `chapterId`, `status`, `itemId`, `decision` (`approve\|reject\|flag`), `note` | `ModerationQueueResult` (includes optional `counts: ModerationCounts` from `get_forum_moderation_counts`) |
 | `POST /api/mcp/workflows/chapter-info` | Required: `chapterId`; Optional updates: `title`, `description`, `city`, `state`, `country`, `timezone`, `website` | `BevyChapter` |
 | `POST /api/mcp/workflows/search` | Required: `query`; Optional: `types` (`string[]` or comma-separated `string`), `chapterId`, `limit` | `CommunitySearchResult` |
 | `POST /api/mcp/workflows/transcripts` | Required: `eventId`; Optional: `transcriptId`, `summarize` (`boolean`), `action: "summarize"` | `TranscriptSummary` (if `summarize`, `action === "summarize"`, or `transcriptId` provided) else `{ eventId, transcripts: TranscriptListing[] }` |
+| `POST /api/mcp/workflows/my-chapters` | `{}` | `{ chapters: MyChapterMembership[], source: 'mcp' }` |
+| `POST /api/mcp/workflows/update-event` | Required: `eventId`; Optional: `title`, `description`, `startDate`, `endDate`, `status`, `isVirtual`, `allowsCohosting`, `eventType` | `BevyEvent` |
+| `POST /api/mcp/workflows/recordings` | Required: `eventId` | `{ eventId, recordings: EventRecording[] }` |
+| `POST /api/mcp/workflows/analytics-dashboard` | Optional: `dashboard` / `slug` / `id`, `chapterId` | `AnalyticsDashboardData` (when `dashboard` provided) else `{ dashboards: AnalyticsDashboardSummary[] }` |
+| `POST /api/mcp/workflows/moderation-counts` | `{}` | `ModerationCounts` |
 | `POST /api/mcp/workflows/:other` | — | `404 UNKNOWN_WORKFLOW` |
+
+#### Authenticated Organizer REST Proxy (`/api/organizer/*`)
+
+Separate from read-only `/api/public/*`. Requires either a RAM-only `BEVY_SESSION_ID` cookie or a valid OAuth token (returns `401 AUTH_REQUIRED` otherwise). All `POST` routes enforce full CSRF checks.
+
+| Method & Path | Request Body / Params | Response (`200 OK`) |
+|---|---|---|
+| `GET /api/organizer/events/:id/tickets` | — | `{ eventId, tickets: BevyTicketTier[] }` |
+| `GET /api/organizer/events/:id/discounts` | — | `{ eventId, discounts: OrganizerDiscountRecord[] }` |
+| `GET /api/organizer/events/:id/cohost-candidates` | — | `{ eventId, chapters: CohostCandidateChapter[] }` |
+| `POST /api/organizer/events/:id/cohosting` | `{ allowsCohosting: boolean }` | `OrganizerCohostResult` (`PATCH /api/event/:id/`) |
+| `POST /api/organizer/events/:id/cohosts` | `{ chapterIds: (string\|number)[] }` or `{ addAll: true }` | `OrganizerCohostResult` (`POST /api/cohosted_event/` or `/api/add_all_chapters_as_event_cohosts/`) |
 
 #### Reports (`/api/reports/*`)
 
