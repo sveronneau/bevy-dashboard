@@ -247,10 +247,12 @@ async function main() {
 
     console.log('E2E Browser Suite PASSED: public mode, reload stickiness, keyboard tabs, dialogs, mobile/dark layout, get_my_chapters, tool runner Raw JSON override, confirm dialog backdrop recovery, and HTML report preview.');
   } finally {
-    await browser.close();
-    await webSrv.stop();
-    await pubSrv.stop();
-    await mcpSrv.stop();
+    await Promise.allSettled([
+      browser.close(),
+      webSrv.stop(),
+      pubSrv.close(),
+      mcpSrv.stop(),
+    ]);
   }
 }
 
