@@ -101,7 +101,7 @@ Key configuration invariants:
 | `mcpEndpoint` | `BEVY_MCP_ENDPOINT` | `--mcp-endpoint` | `undefined` (discovered from `agentSetupUrl`, else `<communityUrl>/mcp/community/`) | Validated HTTP(S) URL; strips search/hash and normalizes `/mcp/community` to `/mcp/community/`. **Mutable at runtime.** |
 | `agentSetupUrl` | `BEVY_AGENT_SETUP_URL` | `--agent-setup-url` | `<communityUrl>/agent-setup/prompt.md` when `communityUrl` is set | Validated HTTP(S) URL; auto-tracks `communityUrl` changes unless explicitly overridden. **Mutable at runtime.** |
 | `oauthClientId` | `BEVY_OAUTH_CLIENT_ID` | `--oauth-client-id` | `undefined` (triggers RFC 7591 Dynamic Client Registration) | Non-empty trimmed string. **Mutable at runtime.** |
-| `oauthRedirectUri` | `BEVY_OAUTH_REDIRECT_URI` | `--oauth-redirect-uri` | `undefined` (CLI: ephemeral `http://127.0.0.1:<port>/oauth/callback`; Web: `http://<host>:<port>/api/auth/callback`) | Validated HTTP(S) URL. **Mutable at runtime.** |
+| `oauthRedirectUri` | `BEVY_OAUTH_REDIRECT_URI` | `--oauth-redirect-uri` | `undefined` (CLI: ephemeral `http://127.0.0.1:<port>/oauth/callback`; Web: `http://127.0.0.1:<port>/api/auth/callback`) | Validated HTTP(S) URL. **Mutable at runtime.** |
 | `oauthScopes` | `BEVY_OAUTH_SCOPES` | `--oauth-scopes` | `undefined` (defaults to server PRM/AS `scopes_supported`) | Space-delimited string (CLI/Env/JSON) or `string[]` (JSON/runtime patch); deduplicated. **Mutable at runtime.** |
 | `organizerSessionId` | `BEVY_SESSION_ID` | *(none; RAM only)* | `undefined` | Env var or `POST /api/config` **RAM only**; never read from JSON config, never written to disk, never returned by `sanitizeConfig()`. **Mutable at runtime.** |
 | `tokenStorePath` | `BEVY_TOKEN_STORE_PATH` | `--token-store` | `./.bevy-manager/tokens.json` | Resolved relative to `cwd`; atomic temp-write + `0600` POSIX permissions. **Immutable at runtime.** |
@@ -310,7 +310,8 @@ Every mutating `POST` route (`/api/config`, `/api/config/reset`, `/api/auth/logi
 
 | Method & Path | Request Body / Query | Response (`200 OK`) | Error Cases |
 |---|---|---|---|
-| `GET /api/health` | — | `{ ok: true, configured, communityUrl, mcpEndpoint, authenticated, hasOrganizerSession, redirectUri }` | Works even when `communityUrl` is unconfigured (`configured: false`). |
+| `GET /favicon.ico` | `204 No Content` | Prevents load-time console 404 requests. |
+| `GET /api/health` | — | `{ ok: true, configured, communityUrl, mcpEndpoint, authenticated, hasOrganizerSession, grantedScopes, redirectUri }` | Works even when `communityUrl` is unconfigured (`configured: false`). |
 | `GET /api/config` | — | Sanitized `AppConfig` (`hasOrganizerSession` boolean; excludes `organizerSessionId` and OAuth tokens). | — |
 | `POST /api/config` | JSON `RuntimeConfigPatch` (`communityUrl`, `mcpEndpoint`, `agentSetupUrl`, `oauthClientId`, `oauthRedirectUri`, `oauthScopes`, `organizerSessionId`, `requestTimeoutMs`, `publicMaxPages`, `allowInsecureHttp`) | `{ ok: true, config, health }` — rebuilds server runtime clients and clears pending OAuth logins. | `400 CONFIG_INVALID`, `403 CSRF_*`, `413 PAYLOAD_TOO_LARGE`, `415 UNSUPPORTED_MEDIA_TYPE`. |
 | `POST /api/config/reset` | `{}` | `{ ok: true, config, health }` — restores initial startup `AppConfig`. | `403 CSRF_*`, `413`, `415`. |

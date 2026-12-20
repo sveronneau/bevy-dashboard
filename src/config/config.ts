@@ -323,7 +323,7 @@ export function sanitizeConfig(config: AppConfig): Record<string, unknown> {
     oauthRedirectUri: stripCredentialsFromUrl(config.oauthRedirectUri),
     oauthScopes: config.oauthScopes ? [...config.oauthScopes] : null,
     hasOrganizerSession: Boolean(config.organizerSessionId),
-    tokenStorePath: config.tokenStorePath,
+    tokenStorePath: config.tokenStorePath ? path.basename(config.tokenStorePath) : null,
     requestTimeoutMs: config.requestTimeoutMs,
     publicMaxPages: config.publicMaxPages,
     serverHost: config.serverHost,
@@ -436,6 +436,38 @@ function parseScopes(raw: unknown, fieldName: string): string[] | undefined {
   );
 }
 
+const COMMAND_VALUE_FLAGS = new Set([
+  '--search',
+  '--status',
+  '--page',
+  '--page-size',
+  '--chapter',
+  '--title',
+  '--start',
+  '--end',
+  '--description',
+  '--event-type',
+  '--query',
+  '--limit',
+  '--event',
+  '--attendee',
+  '--registration',
+  '--item',
+  '--decision',
+  '--note',
+  '--city',
+  '--state',
+  '--country',
+  '--timezone',
+  '--website',
+  '--types',
+  '--transcript-id',
+  '--format',
+  '--out',
+  '--scopes',
+  '--year',
+]);
+
 function parseCliFlags(argv: string[]): ParsedCliConfigFlags {
   const parsed: ParsedCliConfigFlags = {};
 
@@ -466,6 +498,9 @@ function parseCliFlags(argv: string[]): ParsedCliConfigFlags {
     const flagName = eqIdx === -1 ? token : token.slice(0, eqIdx);
     const targetKey = VALUE_CLI_FLAGS.get(flagName);
     if (!targetKey) {
+      if (eqIdx === -1 && COMMAND_VALUE_FLAGS.has(flagName)) {
+        i += 1;
+      }
       continue;
     }
 

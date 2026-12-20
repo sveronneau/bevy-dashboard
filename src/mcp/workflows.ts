@@ -492,6 +492,10 @@ export class OrganizerWorkflowService {
     return this.cachedTools;
   }
 
+  clearToolCache(): void {
+    this.cachedTools = undefined;
+  }
+
   async callToolByName(
     toolName: string,
     args: Record<string, unknown> = {},

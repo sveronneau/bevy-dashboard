@@ -773,9 +773,32 @@ function buildForecastTrajectorySvg(report: EventReport): string {
   const maxVal = Math.max(10, activeSold, capacity, maxScenarioTickets);
   const yMax = Math.ceil(maxVal * 1.1);
 
-  const totalSteps = Math.max(2, history.length + Math.max(milestones.length, 1));
-  const xForIdx = (idx: number): number =>
-    Math.round(padL + (idx / Math.max(1, totalSteps - 1)) * plotW);
+  const parseDayMs = (iso: string): number => {
+    const ms = Date.parse(`${iso.slice(0, 10)}T00:00:00.000Z`);
+    return Number.isFinite(ms) ? ms : 0;
+  };
+  const MS_PER_DAY = 86_400_000;
+  const startDayMs =
+    history.length > 0
+      ? parseDayMs(history[0]!.date)
+      : parseDayMs(f.asOfDate);
+  const anchorDayMs =
+    history.length > 0
+      ? parseDayMs(history[history.length - 1]!.date)
+      : startDayMs;
+  const endDayMs =
+    milestones.length > 0
+      ? parseDayMs(milestones[milestones.length - 1]!.date)
+      : f.eventDate
+        ? parseDayMs(f.eventDate)
+        : anchorDayMs;
+  const spanDays = Math.max(1, (endDayMs - startDayMs) / MS_PER_DAY);
+  const xForDate = (iso: string): number => {
+    const offsetDays = Math.max(0, (parseDayMs(iso) - startDayMs) / MS_PER_DAY);
+    return Math.round(padL + Math.min(1, offsetDays / spanDays) * plotW);
+  };
+  const anchorDateIso =
+    history.length > 0 ? history[history.length - 1]!.date : f.asOfDate;
   const yForVal = (val: number): number =>
     Math.round(padT + plotH - (Math.max(0, val) / yMax) * plotH);
 
@@ -807,27 +830,26 @@ function buildForecastTrajectorySvg(report: EventReport): string {
     );
   }
 
-  const histAnchorIdx = Math.max(0, history.length - 1);
   if (history.length > 0) {
     const pts = history
-      .map((pt, idx) => `${xForIdx(idx)},${yForVal(pt.cumulative)}`)
+      .map((pt) => `${xForDate(pt.date)},${yForVal(pt.cumulative)}`)
       .join(' ');
     svgParts.push(
       `<polyline class="svg-series-history" points="${pts}"/>`,
     );
     const lastPt = history[history.length - 1]!;
     svgParts.push(
-      `<circle cx="${xForIdx(histAnchorIdx)}" cy="${yForVal(lastPt.cumulative)}" r="4" class="svg-series-history-dot"/>`,
+      `<circle cx="${xForDate(lastPt.date)}" cy="${yForVal(lastPt.cumulative)}" r="4" class="svg-series-history-dot"/>`,
     );
   }
 
   if (milestones.length > 0) {
     const anchorYVal = history.length > 0 ? history[history.length - 1]!.cumulative : activeSold;
-    const anchorCoord = `${xForIdx(histAnchorIdx)},${yForVal(anchorYVal)}`;
+    const anchorCoord = `${xForDate(anchorDateIso)},${yForVal(anchorYVal)}`;
     const makePath = (getter: (m: (typeof milestones)[number]) => number): string =>
       [
         anchorCoord,
-        ...milestones.map((m, i) => `${xForIdx(histAnchorIdx + 1 + i)},${yForVal(getter(m))}`),
+        ...milestones.map((m) => `${xForDate(m.date)},${yForVal(getter(m))}`),
       ].join(' ');
 
     svgParts.push(

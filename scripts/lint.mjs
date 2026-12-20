@@ -54,6 +54,9 @@ async function checkWebAssets() {
   if (/setAttribute\(\s*['"]style['"]/.test(appJs)) {
     throw new Error('Inline style attribute mutation detected in src/web/public/app.js');
   }
+  if (/\.style\.[a-zA-Z_$]/.test(appJs)) {
+    throw new Error('Inline .style.* mutation detected in src/web/public/app.js');
+  }
 
   if (!indexHtml.includes('<meta name="color-scheme" content="light dark">')) {
     throw new Error('Missing <meta name="color-scheme" content="light dark"> in index.html');
@@ -71,8 +74,8 @@ async function checkWebAssets() {
   if (/body:has\(dialog\[open\]\)/.test(stylesCss)) {
     throw new Error('Forbidden body:has(dialog[open]) scroll lock in styles.css');
   }
-  if (/^html\s*\{\s*font-size:/m.test(stylesCss)) {
-    throw new Error('Forbidden root html { font-size: ... } override in styles.css');
+  if (!/\.banner\[hidden\]/.test(stylesCss)) {
+    throw new Error('Missing explicit .banner[hidden] { display: none; } rule in styles.css');
   }
 }
 
@@ -81,9 +84,11 @@ async function checkRepoHygiene() {
     path.join(rootDir, 'src'),
     path.join(rootDir, 'test'),
     path.join(rootDir, 'scripts'),
+    path.join(rootDir, 'docs'),
   ];
   const files = [
     path.join(rootDir, 'README.md'),
+    path.join(rootDir, 'AGENTS.md'),
     path.join(rootDir, '.env.example'),
     path.join(rootDir, 'package.json'),
     path.join(rootDir, 'tsconfig.json'),

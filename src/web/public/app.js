@@ -157,6 +157,9 @@ async function runGateChapterSearch({ query = '', triggerEl = null, silent = fal
                   { force: true },
                 );
                 syncOnboardingGate();
+                if (typeof loadPublicEvents === 'function') {
+                  void loadPublicEvents({ chapter: getPublicChapterValue(sessionChapter), triggerEl: null });
+                }
                 showStatus(`Welcome! Active chapter set to "${ch.title || ch.id}" (${ch.id}).`);
               });
               const locationStr = [ch.city, ch.state, ch.country].filter(Boolean).join(', ');
@@ -519,6 +522,11 @@ if (btnConfirmAccept) {
 if (confirmActionDialog) {
   confirmActionDialog.addEventListener('cancel', () => {
     settleConfirmDialog(false);
+  });
+  confirmActionDialog.addEventListener('close', () => {
+    if (activeConfirmResolve) {
+      settleConfirmDialog(false);
+    }
   });
 }
 
@@ -1244,6 +1252,15 @@ async function refreshHealthAndConfig() {
 }
 
 badgeCommunity.addEventListener('click', () => {
+  if (onboardingGate && !onboardingGate.hidden) {
+    if (gateAuthOptions) {
+      gateAuthOptions.open = true;
+    }
+    if (gateCommunityUrl) {
+      gateCommunityUrl.focus();
+    }
+    return;
+  }
   const authTab = document.getElementById('tab-auth');
   if (authTab) {
     activateTab(authTab, false);
@@ -1448,12 +1465,12 @@ formAdhocConfig.addEventListener('submit', async (event) => {
       if (communityChanged) {
         setSessionEvent(null);
       }
+      renderHealthAndConfig(result.health, result.config);
       if (defaultChapterVal !== '') {
         setSessionChapter({ input: defaultChapterVal }, { force: true });
-      } else if (communityChanged || sessionChapter) {
+      } else if (communityChanged) {
         setSessionChapter(null, { force: true });
       }
-      renderHealthAndConfig(result.health, result.config);
       if (defaultChapterVal !== '' && result.health.configured) {
         void resolveSessionChapterMetadata(defaultChapterVal);
       }
@@ -1539,12 +1556,18 @@ btnAuthLogin.addEventListener('click', async () => {
   });
 });
 
+let lastOAuthReturnPollAt = 0;
 const handlePotentialOAuthReturn = () => {
   if (!pendingOAuthRefreshAt) return;
-  if (Date.now() - pendingOAuthRefreshAt > 10 * 60 * 1000) {
+  const now = Date.now();
+  if (now - pendingOAuthRefreshAt > 10 * 60 * 1000) {
     pendingOAuthRefreshAt = 0;
     return;
   }
+  if (now - lastOAuthReturnPollAt < 1000) {
+    return;
+  }
+  lastOAuthReturnPollAt = now;
   void refreshHealthAndConfig();
 };
 
@@ -2684,6 +2707,22 @@ if (btnToolRunnerCancel) {
   btnToolRunnerCancel.addEventListener('click', () => mcpToolRunnerDialog.close());
 }
 if (formMcpToolRunner) {
+  if (mcpToolRunnerRawJson) {
+    const syncRunnerRequiredState = () => {
+      const hasRaw = mcpToolRunnerRawJson.value.trim() !== '';
+      for (const fieldEl of mcpToolRunnerFields.querySelectorAll('input, select, textarea')) {
+        if (hasRaw) {
+          if (fieldEl.hasAttribute('required')) {
+            fieldEl.dataset.wasRequired = 'true';
+            fieldEl.removeAttribute('required');
+          }
+        } else if (fieldEl.dataset.wasRequired === 'true') {
+          fieldEl.setAttribute('required', '');
+        }
+      }
+    };
+    mcpToolRunnerRawJson.addEventListener('input', syncRunnerRequiredState);
+  }
   formMcpToolRunner.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!activeRunnerTool) return;
@@ -3061,6 +3100,18 @@ formMcpTranscripts.addEventListener('submit', async (event) => {
 // Phase 3: Update Event, Recordings, Analytics Dashboards, Moderation Counts & My Chapters
 const formMcpUpdateEvent = document.getElementById('form-mcp-update-event');
 if (formMcpUpdateEvent) {
+  const updateVirtualEl = document.getElementById('update-event-virtual');
+  const updateCohostingEl = document.getElementById('update-event-cohosting');
+  if (updateVirtualEl) {
+    updateVirtualEl.addEventListener('change', () => {
+      updateVirtualEl.dataset.touched = 'true';
+    });
+  }
+  if (updateCohostingEl) {
+    updateCohostingEl.addEventListener('change', () => {
+      updateCohostingEl.dataset.touched = 'true';
+    });
+  }
   formMcpUpdateEvent.addEventListener('submit', async (event) => {
     event.preventDefault();
     const submitBtn = event.submitter || formMcpUpdateEvent.querySelector('button[type="submit"]');
@@ -3085,13 +3136,15 @@ if (formMcpUpdateEvent) {
           endDate: document.getElementById('update-event-end').value.trim() || undefined,
           description: document.getElementById('update-event-desc').value.trim() || undefined,
         };
-        if (document.getElementById('update-event-virtual').checked) {
-          payload.isVirtual = true;
+        if (updateVirtualEl && (updateVirtualEl.checked || updateVirtualEl.dataset.touched === 'true')) {
+          payload.isVirtual = Boolean(updateVirtualEl.checked);
         }
-        if (document.getElementById('update-event-cohosting').checked) {
-          payload.allowsCohosting = true;
+        if (updateCohostingEl && (updateCohostingEl.checked || updateCohostingEl.dataset.touched === 'true')) {
+          payload.allowsCohosting = Boolean(updateCohostingEl.checked);
         }
         const result = await postJsonApi('/api/mcp/workflows/update-event', payload);
+        if (updateVirtualEl) delete updateVirtualEl.dataset.touched;
+        if (updateCohostingEl) delete updateCohostingEl.dataset.touched;
         showMcpResult('Updated Event Result', result, 'generic');
         showStatus(`Updated event ${eventId}.`);
       } catch (err) {
@@ -3502,7 +3555,7 @@ async function runReportEventSearch({ page = 1, allPages = false, triggerEl = bt
       }
 
       const outNodes = [tableWrap];
-      const hasMore = Boolean(data.next) || (typeof data.count === 'number' && data.count > events.length);
+      const hasMore = Boolean(data.next);
       if (!allPages && (hasMore || page > 1)) {
         const pager = createEl('div', { className: 'finder-pagination' });
         const countLabel = typeof data.count === 'number'
@@ -4967,11 +5020,17 @@ function cloneSafeReportNode(node) {
       }
     }
     for (const child of node.childNodes) {
-      if (child.nodeType === Node.TEXT_NODE && tagName === 'TEXT') {
-        svgOut.appendChild(document.createTextNode(child.textContent || ''));
-      } else {
+      if (child.nodeType === Node.TEXT_NODE) {
+        if (tagName === 'TEXT') {
+          svgOut.appendChild(document.createTextNode(child.textContent || ''));
+        }
+      } else if (child.nodeType === Node.ELEMENT_NODE) {
         const safeSvgChild = cloneSafeReportNode(child);
-        if (safeSvgChild && SAFE_SVG_REPORT_TAGS.has(safeSvgChild.tagName.toUpperCase())) {
+        if (
+          safeSvgChild &&
+          safeSvgChild.nodeType === Node.ELEMENT_NODE &&
+          SAFE_SVG_REPORT_TAGS.has(safeSvgChild.tagName.toUpperCase())
+        ) {
           svgOut.appendChild(safeSvgChild);
         }
       }
@@ -5236,6 +5295,9 @@ btnDownloadReport.addEventListener('click', async () => {
   );
   document.addEventListener('input', (e) => {
     if (e.target && e.target.hasAttribute && e.target.hasAttribute('aria-invalid')) {
+      if (e.target.getAttribute('aria-invalid') === 'true' && e.target.validity && e.target.validity.valid) {
+        flaggedControls.add(e.target);
+      }
       syncAriaInvalid(e.target);
     }
   });

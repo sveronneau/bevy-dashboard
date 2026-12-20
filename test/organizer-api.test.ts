@@ -299,4 +299,28 @@ describe('BevyOrganizerApiClient', () => {
     assert.ok(requests.some((r) => r.method === 'POST' && r.url === '/api/cohosted_event/'));
     assert.ok(requests.some((r) => r.method === 'POST' && r.url === '/api/add_all_chapters_as_event_cohosts/'));
   });
+
+  it('rejects login redirects (302) and HTML login pages (200 text/html) with AUTH_REQUIRED instead of JSON SyntaxError', async () => {
+    const redirectMock = await startMockServer((_req, res) => {
+      res.writeHead(302, { Location: '/accounts/login/?next=/api/ticket/' });
+      res.end();
+    });
+    const htmlMock = await startMockServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end('<!doctype html><html><body>Sign in</body></html>');
+    });
+
+    const opts = { sessionId: 'expired-cookie' };
+    const redirectClient = new BevyOrganizerApiClient(makeConfig(redirectMock.baseUrl));
+    await assert.rejects(
+      () => redirectClient.getEventTickets(128961, opts),
+      /redirected to sign-in/,
+    );
+
+    const htmlClient = new BevyOrganizerApiClient(makeConfig(htmlMock.baseUrl));
+    await assert.rejects(
+      () => htmlClient.getEventTickets(128961, opts),
+      /HTML login page/,
+    );
+  });
 });

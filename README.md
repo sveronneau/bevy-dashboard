@@ -60,7 +60,7 @@ Create a local `.gitignore`d `./bevy-manager.config.json` (recommended default f
 }
 ```
 
-Or copy `.env.example` to `.env`, then start the Web Dashboard or run CLI commands against an example GDG chapter such as `gdg-montreal` (chapter ID `954`):
+Or copy `.env.example` to `.env` (loading with `node --env-file=.env dist/src/cli/index.js ...`), then start the Web Dashboard or run CLI commands against an example GDG chapter such as `gdg-montreal` (chapter ID `954`):
 
 ```sh
 npm run build
@@ -93,7 +93,7 @@ Configuration is resolved in strict precedence order:
 | `mcpEndpoint` | `BEVY_MCP_ENDPOINT` | `--mcp-endpoint <url>` | `undefined` *(discovered via `agentSetupUrl`, else `<communityUrl>/mcp/community/`)* | Validated URL; strips search/hash; normalizes `/mcp/community` to `/mcp/community/`. **Mutable via `POST /api/config`.** |
 | `agentSetupUrl` | `BEVY_AGENT_SETUP_URL` | `--agent-setup-url <url>` | `<communityUrl>/agent-setup/prompt.md` *(when `communityUrl` set)* | Validated HTTP(S) URL; auto-updates when `communityUrl` changes unless explicitly overridden. **Mutable via `POST /api/config`.** |
 | `oauthClientId` | `BEVY_OAUTH_CLIENT_ID` | `--oauth-client-id <id>` | `undefined` *(triggers RFC 7591 Dynamic Client Registration)* | Non-empty string. **Mutable via `POST /api/config`.** |
-| `oauthRedirectUri` | `BEVY_OAUTH_REDIRECT_URI` | `--oauth-redirect-uri <uri>` | `undefined` *(CLI: ephemeral `http://127.0.0.1:<port>/oauth/callback`; Web: `http://<host>:<port>/api/auth/callback`)* | Validated HTTP(S) URL. **Mutable via `POST /api/config`.** |
+| `oauthRedirectUri` | `BEVY_OAUTH_REDIRECT_URI` | `--oauth-redirect-uri <uri>` | `undefined` *(CLI: ephemeral `http://127.0.0.1:<port>/oauth/callback`; Web: `http://127.0.0.1:<port>/api/auth/callback`)* | Validated HTTP(S) URL. **Mutable via `POST /api/config`.** |
 | `oauthScopes` | `BEVY_OAUTH_SCOPES` | `--oauth-scopes <scopes>` | `undefined` *(uses server PRM/AS `scopes_supported`)* | Space-delimited string (CLI/Env/JSON) or `string[]` (JSON/runtime patch); deduplicated. **Mutable via `POST /api/config`.** |
 | `organizerSessionId` | `BEVY_SESSION_ID` | *(none — server RAM only)* | `undefined` | **Env var or runtime `POST /api/config` RAM only.** Never read from JSON config files, never written to disk, never returned by `sanitizeConfig()` (exposed only as boolean `hasOrganizerSession`). |
 | `tokenStorePath` | `BEVY_TOKEN_STORE_PATH` | `--token-store <path>` | `./.bevy-manager/tokens.json` | Resolved relative to `cwd`; atomic temp-file writes with `0600` POSIX permissions. **Immutable at runtime.** |

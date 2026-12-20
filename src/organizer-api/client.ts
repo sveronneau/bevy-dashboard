@@ -194,8 +194,8 @@ function normalizeDiscountRecord(raw: unknown): OrganizerDiscountRecord | null {
 
 function reduceAttendeesAggregate(rawItems: unknown[]): OrganizerAttendeeAggregate {
   const dateCounts = new Map<string, number>();
-  const ticketTypeCounts: Record<string, number> = {};
-  const discountCodeCounts: Record<string, number> = {};
+  const ticketTypeCounts: Record<string, number> = Object.create(null) as Record<string, number>;
+  const discountCodeCounts: Record<string, number> = Object.create(null) as Record<string, number>;
   let totalCount = 0;
   let checkedInCount = 0;
 
@@ -436,17 +436,58 @@ export class BevyOrganizerApiClient {
     }
 
     const maxAttempts = method === 'GET' ? 3 : 1;
+    const initialOrigin = new URL(url).origin;
+    let currentUrl = url;
     let response!: Response;
     let rawText = '';
 
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-      response = await this.fetchImpl(url, {
-        method,
-        credentials: 'omit',
-        headers,
-        body: serializedBody,
-        signal: AbortSignal.timeout(this.config.requestTimeoutMs),
-      });
+      let redirectCount = 0;
+      while (true) {
+        response = await this.fetchImpl(currentUrl, {
+          method,
+          credentials: 'omit',
+          redirect: 'manual',
+          headers,
+          body: serializedBody,
+          signal: AbortSignal.timeout(this.config.requestTimeoutMs),
+        });
+        if (response.status >= 300 && response.status < 400) {
+          const location = response.headers.get('location') ?? '';
+          if (
+            !location ||
+            /\/(login|signin|accounts\/login|o\/authorize)\b/i.test(location)
+          ) {
+            throw new McpAuthError(
+              'AUTH_REQUIRED',
+              'Organizer API redirected to sign-in; refresh BEVY_SESSION_ID or OAuth credentials.',
+              { statusCode: 401 },
+            );
+          }
+          let nextParsed: URL;
+          try {
+            nextParsed = new URL(location, currentUrl);
+          } catch {
+            throw new BevyManagerError(
+              'ORGANIZER_API_HTTP_ERROR',
+              `Organizer API ${method} ${currentUrl} returned malformed redirect.`,
+              { statusCode: 502 },
+            );
+          }
+          if (nextParsed.origin !== initialOrigin || redirectCount >= 2 || method !== 'GET') {
+            throw new BevyManagerError(
+              'ORGANIZER_API_HTTP_ERROR',
+              `Organizer API ${method} ${currentUrl} returned disallowed redirect (HTTP ${response.status}).`,
+              { statusCode: 502 },
+            );
+          }
+          currentUrl = nextParsed.toString();
+          redirectCount += 1;
+          continue;
+        }
+        break;
+      }
+
       rawText = await response.text();
       if (
         method === 'GET' &&
@@ -462,15 +503,39 @@ export class BevyOrganizerApiClient {
     }
 
     if (!response.ok) {
-      throw new OrganizerHttpStatusError(response.status, method, url);
+      throw new OrganizerHttpStatusError(response.status, method, currentUrl);
     }
-    if (rawText.trim() === '') {
+    const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+    const trimmed = rawText.trim();
+    if (trimmed === '') {
       if (method === 'GET') {
-        throw new Error(`Organizer API ${method} ${url} returned empty response.`);
+        throw new BevyManagerError(
+          'ORGANIZER_API_PARSE_ERROR',
+          `Organizer API ${method} ${currentUrl} returned empty response.`,
+          { statusCode: 502 },
+        );
       }
       return {};
     }
-    return JSON.parse(rawText) as unknown;
+    if (
+      contentType.includes('text/html') ||
+      /^<!doctype\s+html|^<html\b/i.test(trimmed)
+    ) {
+      throw new McpAuthError(
+        'AUTH_REQUIRED',
+        'Organizer API returned an HTML login page instead of JSON; refresh BEVY_SESSION_ID or OAuth credentials.',
+        { statusCode: 401 },
+      );
+    }
+    try {
+      return JSON.parse(rawText) as unknown;
+    } catch (cause) {
+      throw new BevyManagerError(
+        'ORGANIZER_API_PARSE_ERROR',
+        `Organizer API ${method} ${currentUrl} returned invalid JSON.`,
+        { statusCode: 502, cause },
+      );
+    }
   }
 
   private async getJsonWithAuth(
@@ -609,6 +674,7 @@ export class BevyOrganizerApiClient {
     baseOrigin: string,
     authHeaderName: 'Cookie' | 'Authorization',
     authHeaderValue: string,
+    warnings?: string[],
   ): Promise<unknown[]> {
     const visited = new Set<string>([initialUrl]);
     const allItems: unknown[] = [];
@@ -629,8 +695,23 @@ export class BevyOrganizerApiClient {
       if (!next) {
         break;
       }
-      const nextUrl: URL = new URL(next, currentUrl);
-      if (nextUrl.origin !== baseOrigin || visited.has(nextUrl.toString())) {
+      let nextUrl: URL;
+      try {
+        nextUrl = new URL(next, currentUrl);
+      } catch {
+        warnings?.push(`Organizer pagination stopped on malformed next URL from ${currentUrl}.`);
+        break;
+      }
+      if (nextUrl.origin !== baseOrigin) {
+        warnings?.push(`Organizer pagination stopped on cross-origin next URL (${nextUrl.origin}).`);
+        break;
+      }
+      if (visited.has(nextUrl.toString())) {
+        warnings?.push(`Organizer pagination stopped due to repeated page URL.`);
+        break;
+      }
+      if (pageCount >= maxPages) {
+        warnings?.push(`Organizer pagination reached maxPages (${maxPages}); results may be truncated.`);
         break;
       }
       visited.add(nextUrl.toString());
@@ -682,6 +763,7 @@ export class BevyOrganizerApiClient {
       format: 'json',
     });
 
+    const warnings: string[] = [];
     let rawTickets: unknown[];
     try {
       rawTickets = await this.fetchAllPages(
@@ -689,6 +771,7 @@ export class BevyOrganizerApiClient {
         baseParsed.origin,
         authHeaderName,
         authHeaderValue,
+        warnings,
       );
     } catch (err) {
       if (
@@ -754,28 +837,30 @@ export class BevyOrganizerApiClient {
           baseParsed.origin,
           authHeaderName,
           authHeaderValue,
+          warnings,
         ),
         this.fetchAllPages(
           attendeesUrl,
           baseParsed.origin,
           authHeaderName,
           authHeaderValue,
+          warnings,
         ),
         this.fetchAllPages(
           ordersAllUrl,
           baseParsed.origin,
           authHeaderName,
           authHeaderValue,
+          warnings,
         ),
         this.fetchAllPages(
           ordersOpenUrl,
           baseParsed.origin,
           authHeaderName,
           authHeaderValue,
+          warnings,
         ),
       ]);
-
-    const warnings: string[] = [];
 
     const discounts: OrganizerDiscountRecord[] =
       discountsRes.status === 'fulfilled'

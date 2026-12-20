@@ -141,11 +141,34 @@ export async function resolveMcpEndpoint(
   });
 
   try {
-    const response = await fetchImpl(setupUrl.toString(), {
-      method: 'GET',
-      headers: { Accept: 'text/markdown, text/plain;q=0.9, */*;q=0.1' },
-      signal: AbortSignal.timeout(config.requestTimeoutMs ?? DEFAULT_TIMEOUT_MS),
-    });
+    let currentUrl = setupUrl.toString();
+    const initialOrigin = setupUrl.origin;
+    let response!: Response;
+    for (let hop = 0; hop <= 2; hop += 1) {
+      response = await fetchImpl(currentUrl, {
+        method: 'GET',
+        redirect: 'manual',
+        headers: { Accept: 'text/markdown, text/plain;q=0.9, */*;q=0.1' },
+        signal: AbortSignal.timeout(config.requestTimeoutMs ?? DEFAULT_TIMEOUT_MS),
+      });
+      if (response.status >= 300 && response.status < 400) {
+        const loc = response.headers.get('location');
+        if (!loc || hop === 2) {
+          return fallbackEndpoint;
+        }
+        const nextUrl = validateSafeHttpUrl(new URL(loc, currentUrl).toString(), {
+          allowInsecureHttp: config.allowInsecureHttp,
+          fieldName: 'agentSetupUrl',
+          errorKind: 'config',
+        });
+        if (nextUrl.origin !== initialOrigin) {
+          return fallbackEndpoint;
+        }
+        currentUrl = nextUrl.toString();
+        continue;
+      }
+      break;
+    }
     if (!response.ok) {
       return fallbackEndpoint;
     }
@@ -167,14 +190,43 @@ async function fetchJsonMetadata(
   fetchImpl: FetchLike,
   timeoutMs: number,
 ): Promise<{ status: number; ok: boolean; json: Record<string, unknown> | null }> {
-  let response: Response;
+  let response!: Response;
   try {
-    response = await fetchImpl(url, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    let currentUrl = url;
+    const initialOrigin = new URL(url).origin;
+    for (let hop = 0; hop <= 2; hop += 1) {
+      response = await fetchImpl(currentUrl, {
+        method: 'GET',
+        redirect: 'manual',
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (response.status >= 300 && response.status < 400) {
+        const loc = response.headers.get('location');
+        if (!loc || hop === 2) {
+          throw new McpAuthError(
+            'AUTH_DISCOVERY_FAILED',
+            `OAuth metadata endpoint ${currentUrl} returned redirect HTTP ${response.status}.`,
+            { statusCode: response.status, details: { url: currentUrl } },
+          );
+        }
+        const nextParsed = new URL(loc, currentUrl);
+        if (nextParsed.origin !== initialOrigin) {
+          throw new McpAuthError(
+            'AUTH_DISCOVERY_FAILED',
+            `OAuth metadata endpoint ${currentUrl} redirected cross-origin to ${nextParsed.origin}.`,
+            { statusCode: response.status, details: { url: currentUrl } },
+          );
+        }
+        currentUrl = nextParsed.toString();
+        continue;
+      }
+      break;
+    }
   } catch (cause) {
+    if (cause instanceof McpAuthError) {
+      throw cause;
+    }
     throw new McpAuthError(
       'AUTH_DISCOVERY_FAILED',
       `Failed to fetch OAuth metadata from ${url}.`,
@@ -182,8 +234,8 @@ async function fetchJsonMetadata(
     );
   }
 
-  if (response.status === 404) {
-    return { status: 404, ok: false, json: null };
+  if (response.status === 404 || response.status === 403 || response.status === 405) {
+    return { status: response.status, ok: false, json: null };
   }
 
   if (!response.ok) {

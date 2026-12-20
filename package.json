@@ -10,6 +10,7 @@
   "scripts": {
     "lint": "node scripts/lint.mjs",
     "typecheck": "tsc --noEmit",
+    "prebuild": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\"",
     "build": "tsc -p tsconfig.json",
     "postbuild": "node scripts/build-assets.mjs",
     "pretest": "npm run build",

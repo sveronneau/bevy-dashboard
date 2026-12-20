@@ -69,7 +69,7 @@ Client-side state persists across page reloads within the browser tab via five `
 
 **Public Slug vs. MCP Numeric ID Syncing (`setSessionChapter` & `resolveSessionChapterMetadata`)**:
 - Public API inputs (`#cfg-default-chapter`, `#events-chapter`, `#report-event-search-chapter`, and `#report-target` when `#report-scope` is `chapter`) receive `getPublicChapterValue()` (`slug || id || input`, e.g., `gdg-montreal`).
-- MCP workflow inputs (`#draft-chapter-id`, `#lookup-chapter-id`, `#mod-chapter-id`, `#chinfo-id`, `#search-chapter`) receive `getMcpChapterValue()` (`id || input || slug`, e.g., `954`).
+- MCP workflow inputs (`#draft-chapter-id`, `#lookup-chapter-id`, `#mod-chapter-id`, `#chinfo-id`, `#search-chapter`, `#analytics-chapter-id`) receive `getMcpChapterValue()` (`id || input || slug`, e.g., `954`).
 - When a user enters a slug or ID without full metadata (and `health.configured` is true), `resolveSessionChapterMetadata()` queries `/api/public/chapters?search=<ref>` in the background to enrich `{ id, slug, title }` so MCP forms automatically receive the numeric ID (e.g., `954`).
 - `applyChapterToInput()` only overwrites inputs that are empty or match the previous session chapter value (`force: true` overrides on explicit selection or reset).
 

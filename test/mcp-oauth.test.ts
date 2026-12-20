@@ -427,6 +427,40 @@ describe('OAuth 2.1 PKCE, DCR & single-flight refresh', () => {
     assert.equal(uniqueTokens.size, 1);
     await client.close();
   });
+
+  it('preserves stored refresh tokens on transient 503 refresh failures', async () => {
+    const srv = await startMockServer();
+    const config = await makeTestConfig(srv, { oauthClientId: 'transient-client' });
+    const store = new MemoryTokenStore();
+    const failingFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/token')) {
+        return new Response(JSON.stringify({ error: 'temporarily_unavailable' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return fetch(input, init);
+    };
+    const oauth = new OAuthClient({ config, tokenStore: store, fetchImpl: failingFetch });
+    const storeKey = await oauth.getCompositeStoreKey();
+    await store.set(storeKey, {
+      communityUrl: srv.communityUrl,
+      mcpEndpoint: srv.mcpEndpoint,
+      issuer: srv.issuer,
+      clientId: 'transient-client',
+      accessToken: 'old-atk',
+      refreshToken: 'precious-rtk',
+      tokenType: 'Bearer',
+    });
+
+    await assert.rejects(
+      () => oauth.refreshAccessToken(),
+      (err: unknown) => err instanceof McpAuthError && err.code === 'AUTH_DISCOVERY_FAILED' && err.retryable === true,
+    );
+    const preserved = await store.get(storeKey);
+    assert.equal(preserved?.refreshToken, 'precious-rtk');
+  });
 });
 
 describe('Streamable HTTP McpClient protocol & error handling', () => {

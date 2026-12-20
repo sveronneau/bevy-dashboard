@@ -551,6 +551,8 @@ describe('M5 Web Server, Security & Organizer Dashboard', () => {
     assert.match(cssText, /dialog::backdrop[\s\S]*overflow:\s*hidden[\s\S]*overscroll-behavior:\s*contain/);
     assert.match(cssText, /100dvh/);
     assert.match(cssText, /\.banner\[hidden\]/);
+    assert.match(cssText, /\.badge-err/);
+    assert.match(cssText, /input\[type="checkbox"\][\s\S]*flex:\s*none/);
     assert.match(cssText, /\.svg-series-history/);
     assert.match(cssText, /:user-invalid/);
     assert.ok(!/body:has\(dialog\[open\]\)/.test(cssText));
@@ -569,6 +571,9 @@ describe('M5 Web Server, Security & Organizer Dashboard', () => {
     assert.match(jsText, /SAFE_SVG_CLASSES/);
     assert.match(jsText, /resolveSessionChapterMetadata/);
     assert.match(jsText, /closedBy/);
+    assert.match(jsText, /confirmActionDialog\.addEventListener\('close'/);
+    assert.match(jsText, /safeSvgChild\.nodeType === Node\.ELEMENT_NODE/);
+    assert.match(jsText, /const hasMore = Boolean\(data\.next\);/);
     assert.match(jsText, /event\.isComposing/);
     assert.match(jsText, /aria-invalid/);
     assert.ok(!/\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/.test(jsText));
@@ -1231,7 +1236,7 @@ describe('M5 Web Server, Security & Organizer Dashboard', () => {
 
     // 1. Verify getEffectiveRedirectUri() falls back to 127.0.0.1 even when serverHost is a LAN IP
     const lanHandle = createWebServer(
-      { ...config, serverHost: '192.168.87.162', serverPort: 3847 },
+      { ...config, serverHost: '192.0.2.10', serverPort: 3847 },
       { tokenStore: new MemoryTokenStore() },
     );
     assert.equal(
@@ -1440,5 +1445,6 @@ describe('M5 Web Server, Security & Organizer Dashboard', () => {
     unauthCfg.serverPort = 0;
     const unauthSrv = await startWebServer(unauthCfg, { tokenStore: new MemoryTokenStore() });
     assert.equal((await fetch(`${unauthSrv.baseUrl}/api/organizer/events/5001/tickets`)).status, 401);
+    assert.equal((await fetch(`${unauthSrv.baseUrl}/favicon.ico`)).status, 204);
   });
 });

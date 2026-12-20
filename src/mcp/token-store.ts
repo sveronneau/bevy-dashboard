@@ -119,7 +119,9 @@ export class FileTokenStore implements TokenStore {
       if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') {
         return {};
       }
-      return {};
+      throw new Error(
+        `Failed to read token store "${this.filePath}": ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 

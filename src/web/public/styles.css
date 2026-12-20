@@ -27,7 +27,7 @@
   --ok-text: #137333;
   --ok-border: #1e8e3e;
   --warn-bg: #fef7e0;
-  --warn-text: #b06000;
+  --warn-text: #8a4b00;
   --warn-border: #f9ab00;
   --err-bg: #fce8e6;
   --err-text: #c5221f;
@@ -247,6 +247,12 @@ body {
   background: var(--warn-bg);
   color: var(--warn-text);
   border-color: var(--warn-border);
+}
+
+.badge-err {
+  background: var(--err-bg);
+  color: var(--err-text);
+  border-color: var(--err-border);
 }
 
 .container {
@@ -469,9 +475,15 @@ body {
 
 /* Status & Error Banners with WCAG 1.4.1 non-color cues */
 .banner-region {
-  position: sticky;
-  top: 4.5rem;
-  z-index: 25;
+  position: static;
+}
+
+@media (min-width: 48rem) {
+  .banner-region {
+    position: sticky;
+    top: 4.75rem;
+    z-index: 25;
+  }
 }
 
 .banner {
@@ -734,6 +746,7 @@ textarea:focus {
 }
 
 input[type="checkbox"] {
+  flex: none;
   width: 1.125rem;
   height: 1.125rem;
   accent-color: var(--accent);
@@ -1653,6 +1666,8 @@ button.badge-pill[aria-pressed="true"] {
   }
   .tab-button[aria-selected="true"],
   .report-tab-btn[aria-selected="true"],
+  .step-pill.is-active,
+  .step-pill.is-done,
   .btn-primary,
   .btn-danger,
   button.badge-pill[aria-pressed="true"] {

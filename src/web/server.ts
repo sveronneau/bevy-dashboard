@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -185,6 +186,70 @@ function parseOptionalYearQuery(raw: string | null): number | undefined {
   return year;
 }
 
+function getLocalInterfaceHosts(): Set<string> {
+  const hosts = new Set<string>();
+  const interfaces = os.networkInterfaces();
+  for (const entries of Object.values(interfaces)) {
+    if (!entries) continue;
+    for (const info of entries) {
+      if (info.address) {
+        const lower = info.address.toLowerCase();
+        hosts.add(lower);
+        hosts.add(formatHostForUrl(lower).toLowerCase());
+      }
+    }
+  }
+  return hosts;
+}
+
+function parseReportFormatQuery(raw: string | null): ReportFormat {
+  const normalized = (raw ?? 'json').trim().toLowerCase();
+  if (
+    normalized === 'json' ||
+    normalized === 'markdown' ||
+    normalized === 'csv' ||
+    normalized === 'html'
+  ) {
+    return normalized;
+  }
+  throw new ReportError(
+    'REPORT_FORMAT_INVALID',
+    `Unsupported report format "${raw ?? ''}". Expected json, markdown, csv, or html.`,
+  );
+}
+
+function sendFormattedReport(
+  res: http.ServerResponse,
+  format: ReportFormat,
+  filenameStem: string,
+  formatted: string,
+  download: boolean,
+): void {
+  const extMap: Record<ReportFormat, { type: string; ext: string }> = {
+    json: { type: 'application/json; charset=utf-8', ext: 'json' },
+    markdown: { type: 'text/markdown; charset=utf-8', ext: 'md' },
+    csv: { type: 'text/csv; charset=utf-8', ext: 'csv' },
+    html: { type: 'text/html; charset=utf-8', ext: 'html' },
+  };
+  const meta = extMap[format];
+  const filename = `${filenameStem}.${meta.ext}`;
+
+  setSecurityHeaders(res, false);
+  if (format === 'html') {
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Content-Security-Policy', REPORT_HTML_CSP_HEADER);
+  }
+  res.setHeader('Content-Type', meta.type);
+  res.setHeader('Cache-Control', 'no-store');
+  if (download || format === 'csv' || format === 'markdown') {
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  } else {
+    res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+  }
+  res.writeHead(200);
+  res.end(formatted);
+}
+
 function isAllowedHostHeader(
   rawHostHeader: string | undefined,
   configuredHost: string,
@@ -203,11 +268,11 @@ function isAllowedHostHeader(
   const reqHostname = parsed.hostname.toLowerCase();
   const normalizedConfigured = configuredHost.trim().toLowerCase();
   const allowedHosts = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
-  if (
-    normalizedConfigured !== '' &&
-    normalizedConfigured !== '0.0.0.0' &&
-    normalizedConfigured !== '::'
-  ) {
+  if (normalizedConfigured === '0.0.0.0' || normalizedConfigured === '::') {
+    for (const ifaceHost of getLocalInterfaceHosts()) {
+      allowedHosts.add(ifaceHost);
+    }
+  } else if (normalizedConfigured !== '') {
     allowedHosts.add(normalizedConfigured);
     allowedHosts.add(formatHostForUrl(normalizedConfigured).toLowerCase());
   }
@@ -746,6 +811,12 @@ export function createWebServer(
         await serveStaticFile(res, 'app.js', 'application/javascript; charset=utf-8');
         return;
       }
+      if (method === 'GET' && pathname === '/favicon.ico') {
+        setSecurityHeaders(res, false);
+        res.writeHead(204);
+        res.end();
+        return;
+      }
 
       // Enforce strictly read-only GET on /api/public/*
       if (pathname === '/api/public' || pathname.startsWith('/api/public/')) {
@@ -923,6 +994,7 @@ export function createWebServer(
             error: errorParam,
             errorDescription,
           });
+          workflowService.clearToolCache?.();
           sendHtmlResponse(
             res,
             200,
@@ -1013,23 +1085,34 @@ export function createWebServer(
           return;
         }
 
-        const tokenRecord = await oauthClient.completeWebAuth(entry.pendingAuth, {
-          code,
-          state,
-          error: errorParam,
-          errorDescription,
-        });
-        sendJsonResponse(
-          res,
-          200,
-          {
-            ok: true,
-            authenticated: true,
-            mcpEndpoint: tokenRecord.mcpEndpoint,
-            health: await buildHealthPayload(),
-          },
-          { 'Set-Cookie': clearCookieHeader },
-        );
+        try {
+          const tokenRecord = await oauthClient.completeWebAuth(entry.pendingAuth, {
+            code,
+            state,
+            error: errorParam,
+            errorDescription,
+          });
+          workflowService.clearToolCache?.();
+          sendJsonResponse(
+            res,
+            200,
+            {
+              ok: true,
+              authenticated: true,
+              mcpEndpoint: tokenRecord.mcpEndpoint,
+              health: await buildHealthPayload(),
+            },
+            { 'Set-Cookie': clearCookieHeader },
+          );
+        } catch (err) {
+          const mapped = mapErrorToStatus(err);
+          sendJsonResponse(
+            res,
+            mapped.status,
+            { error: { code: mapped.code, message: mapped.message } },
+            { 'Set-Cookie': clearCookieHeader },
+          );
+        }
         return;
       }
 
@@ -1046,6 +1129,7 @@ export function createWebServer(
           await oauthClient.clearStoredToken();
         }
         await mcpClient.close().catch(() => undefined);
+        workflowService.clearToolCache?.();
         sendJsonResponse(res, 200, { ok: true, authenticated: false });
         return;
       }
@@ -1540,7 +1624,7 @@ export function createWebServer(
       if (method === 'GET' && eventReportMatch) {
         assertCommunityUrl(activeConfig);
         const eventId = decodeURIComponent(eventReportMatch[1]!);
-        const format = (reqUrl.searchParams.get('format') ?? 'json').toLowerCase() as ReportFormat;
+        const format = parseReportFormatQuery(reqUrl.searchParams.get('format'));
         const includeMcp = parseOptionalBoolQuery(reqUrl.searchParams.get('includeMcp')) ?? false;
         const download = parseOptionalBoolQuery(reqUrl.searchParams.get('download')) ?? false;
 
@@ -1557,30 +1641,13 @@ export function createWebServer(
           includeMcp,
         });
         const formatted = formatEventReport(report, format);
-
-        const extMap: Record<ReportFormat, { type: string; ext: string }> = {
-          json: { type: 'application/json; charset=utf-8', ext: 'json' },
-          markdown: { type: 'text/markdown; charset=utf-8', ext: 'md' },
-          csv: { type: 'text/csv; charset=utf-8', ext: 'csv' },
-          html: { type: 'text/html; charset=utf-8', ext: 'html' },
-        };
-        const meta = extMap[format];
-        const filename = `event-${sanitizeFilenameSegment(eventId)}-report.${meta.ext}`;
-
-        setSecurityHeaders(res, false);
-        if (format === 'html') {
-          res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-          res.setHeader('Content-Security-Policy', REPORT_HTML_CSP_HEADER);
-        }
-        res.setHeader('Content-Type', meta.type);
-        res.setHeader('Cache-Control', 'no-store');
-        if (download || format === 'csv' || format === 'markdown') {
-          res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-        } else {
-          res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
-        }
-        res.writeHead(200);
-        res.end(formatted);
+        sendFormattedReport(
+          res,
+          format,
+          `event-${sanitizeFilenameSegment(eventId)}-report`,
+          formatted,
+          download,
+        );
         return;
       }
 
@@ -1588,45 +1655,33 @@ export function createWebServer(
       if (method === 'GET' && chapterReportMatch) {
         assertCommunityUrl(activeConfig);
         const chapter = decodeURIComponent(chapterReportMatch[1]!);
-        const format = (reqUrl.searchParams.get('format') ?? 'json').toLowerCase() as ReportFormat;
+        const format = parseReportFormatQuery(reqUrl.searchParams.get('format'));
         const includeMcp = parseOptionalBoolQuery(reqUrl.searchParams.get('includeMcp')) ?? false;
         const download = parseOptionalBoolQuery(reqUrl.searchParams.get('download')) ?? false;
         const year = parseOptionalYearQuery(reqUrl.searchParams.get('year'));
 
+        const oauthAccessToken = includeMcp
+          ? await oauthClient.getValidAccessToken().catch(() => null)
+          : null;
         const report = await buildChapterReport({
           config: activeConfig,
           chapterRef: chapter,
           publicClient,
           workflowService: includeMcp ? workflowService : undefined,
+          organizerApiClient,
+          oauthAccessToken,
           includeMcp,
           year,
         });
         const formatted = formatChapterReport(report, format);
-
-        const extMap: Record<ReportFormat, { type: string; ext: string }> = {
-          json: { type: 'application/json; charset=utf-8', ext: 'json' },
-          markdown: { type: 'text/markdown; charset=utf-8', ext: 'md' },
-          csv: { type: 'text/csv; charset=utf-8', ext: 'csv' },
-          html: { type: 'text/html; charset=utf-8', ext: 'html' },
-        };
-        const meta = extMap[format];
         const yearSuffix = year !== undefined ? `-${year}` : '';
-        const filename = `chapter-${sanitizeFilenameSegment(chapter)}${yearSuffix}-report.${meta.ext}`;
-
-        setSecurityHeaders(res, false);
-        if (format === 'html') {
-          res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-          res.setHeader('Content-Security-Policy', REPORT_HTML_CSP_HEADER);
-        }
-        res.setHeader('Content-Type', meta.type);
-        res.setHeader('Cache-Control', 'no-store');
-        if (download || format === 'csv' || format === 'markdown') {
-          res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-        } else {
-          res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
-        }
-        res.writeHead(200);
-        res.end(formatted);
+        sendFormattedReport(
+          res,
+          format,
+          `chapter-${sanitizeFilenameSegment(chapter)}${yearSuffix}-report`,
+          formatted,
+          download,
+        );
         return;
       }
 
