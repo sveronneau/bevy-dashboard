@@ -72,6 +72,31 @@ async function main() {
   await pubSrv.start();
   await mcpSrv.start();
 
+  // Align mock public chapter events with MockMcpOAuthServer.get_my_chapters ({ id: 42, slug: 'seattle-cloud' })
+  const seattleEventsPayload = {
+    count: 1,
+    next: null,
+    previous: null,
+    results: [
+      {
+        id: 5001,
+        title: 'Seattle Cloud Meetup',
+        status: 'Published',
+        event_type_title: 'Meetup',
+        start_date: '2026-10-15T18:00:00Z',
+        chapter: 42,
+      },
+    ],
+  };
+  pubSrv.setRouteOverride('/api/chapter/seattle-cloud/event/', {
+    statusCode: 200,
+    json: seattleEventsPayload,
+  });
+  pubSrv.setRouteOverride('/api/chapter/42/event/', {
+    statusCode: 200,
+    json: seattleEventsPayload,
+  });
+
   const tokenStore = new MemoryTokenStore();
   const unauthConfig = await loadConfig({
     env: {
@@ -205,7 +230,9 @@ async function main() {
     await authPage.waitForSelector('.tabs-bar:not([hidden])');
 
     // Public Explorer auto-loaded events for the selected chapter
-    await authPage.waitForSelector('#public-events-output table, #public-events-output p.muted');
+    await authPage.waitForSelector('#public-events-output table');
+    const eventsText = await authPage.locator('#public-events-output').textContent();
+    assert.match(eventsText || '', /Seattle Cloud Meetup/, 'Expected selected chapter events to auto-load');
 
     // Tab 2: Discover Tools -> Tool Runner Raw JSON Override bypasses required inputs
     await authPage.click('#tab-mcp');
