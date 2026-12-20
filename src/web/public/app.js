@@ -17,6 +17,12 @@ import {
   withBusyAction,
 } from './modules/dom.js';
 import {
+  DEFAULT_LANG,
+  applyStaticTranslations,
+  normalizeLang,
+  translate,
+} from './modules/i18n.js';
+import {
   DESTRUCTIVE_TOOL_PREFIX_RE,
   WRITE_TOOL_PREFIX_RE,
   classifyToolAccess,
@@ -33,6 +39,10 @@ const errorBanner = document.getElementById('error-banner');
 const badgeCommunity = document.getElementById('badge-community');
 const badgeChapter = document.getElementById('badge-chapter');
 const badgeAuth = document.getElementById('badge-auth');
+const btnThemeToggle = document.getElementById('btn-theme-toggle');
+const themeToggleLabel = document.getElementById('theme-toggle-label');
+const btnLangEn = document.getElementById('btn-lang-en');
+const btnLangFr = document.getElementById('btn-lang-fr');
 
 const detailDialog = document.getElementById('detail-dialog');
 const detailDialogTitle = document.getElementById('detail-dialog-title');
@@ -85,15 +95,117 @@ const gateChapterResults = document.getElementById('gate-chapter-results');
 const DEFAULT_BEVY_COMMUNITY_URL = 'https://gdg.community.dev';
 const SESSION_HERO_COMPACT_KEY = 'bevy_manager_hero_compact';
 const SESSION_GATE_SKIP_KEY = 'bevy_manager_gate_skip_public';
+const PREF_THEME_KEY = 'bevy_manager_theme';
+const PREF_LANG_KEY = 'bevy_manager_lang';
 const prefersReducedMotion =
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let currentTheme = 'dark';
+let currentLang = DEFAULT_LANG;
 let latestHealth = null;
 let inFlightChapterResolution = null;
 let coldStartInitialized = false;
 let pendingOAuthRefreshAt = 0;
 let reportInstanceSeq = 0;
 let gateChaptersLoadedFor = null;
+
+function readLocalPref(key, fallback) {
+  try {
+    const val = window.localStorage.getItem(key);
+    return val === null ? fallback : val;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeLocalPref(key, value) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+function t(key, vars = null) {
+  return translate(key, currentLang, vars);
+}
+
+function syncThemeUi() {
+  document.documentElement.dataset.theme = currentTheme;
+  if (btnThemeToggle) {
+    const isLight = currentTheme === 'light';
+    btnThemeToggle.setAttribute('aria-pressed', isLight ? 'true' : 'false');
+    btnThemeToggle.setAttribute('aria-label', t(isLight ? 'theme.aria.toDark' : 'theme.aria.toLight'));
+  }
+  if (themeToggleLabel) {
+    themeToggleLabel.textContent = t(currentTheme === 'light' ? 'theme.toDark' : 'theme.toLight');
+  }
+}
+
+function setTheme(nextTheme, { persist = true } = {}) {
+  currentTheme = nextTheme === 'light' ? 'light' : 'dark';
+  if (persist) {
+    writeLocalPref(PREF_THEME_KEY, currentTheme);
+  }
+  syncThemeUi();
+}
+
+function applyLanguageUi() {
+  applyStaticTranslations(currentLang, document);
+  if (btnLangEn) {
+    btnLangEn.setAttribute('aria-pressed', currentLang === 'en' ? 'true' : 'false');
+  }
+  if (btnLangFr) {
+    btnLangFr.setAttribute('aria-pressed', currentLang === 'fr' ? 'true' : 'false');
+  }
+  syncThemeUi();
+  const activeTab = tabButtons.find((tab) => tab.getAttribute('aria-selected') === 'true');
+  syncHeroCompactState(activeTab ? activeTab.id : 'tab-public');
+  updateChapterBadge();
+  if (latestHealth) {
+    badgeCommunity.textContent = latestHealth.configured
+      ? t('header.badge.community.set', { url: latestHealth.communityUrl })
+      : t('header.badge.community.unset');
+    badgeAuth.textContent = latestHealth.authenticated
+      ? t('header.badge.auth.ok')
+      : t('header.badge.auth.out');
+    if (cfgSessionHint) {
+      cfgSessionHint.textContent = t(
+        latestHealth.hasOrganizerSession ? 'auth.cfg.sessionHint.active' : 'auth.cfg.sessionHint.empty',
+      );
+    }
+    if (gateCommunityNote) {
+      const activeUrl = latestHealth.communityUrl || DEFAULT_BEVY_COMMUNITY_URL;
+      gateCommunityNote.replaceChildren(
+        document.createTextNode(t('gate.auth.targetCommunity')),
+        createEl('strong', { text: activeUrl }),
+      );
+    }
+  }
+  if (typeof syncReportScopeUi === 'function' && typeof reportScopeSelect !== 'undefined' && reportScopeSelect) {
+    syncReportScopeUi();
+  }
+}
+
+function setLanguage(nextLang, { persist = true } = {}) {
+  currentLang = normalizeLang(nextLang);
+  if (persist) {
+    writeLocalPref(PREF_LANG_KEY, currentLang);
+  }
+  applyLanguageUi();
+}
+
+if (btnThemeToggle) {
+  btnThemeToggle.addEventListener('click', () => {
+    setTheme(currentTheme === 'dark' ? 'light' : 'dark');
+  });
+}
+if (btnLangEn) {
+  btnLangEn.addEventListener('click', () => setLanguage('en'));
+}
+if (btnLangFr) {
+  btnLangFr.addEventListener('click', () => setLanguage('fr'));
+}
 
 function readGateSkipPublic() {
   try {
@@ -256,7 +368,7 @@ function syncOnboardingGate() {
   if (gateCommunityNote) {
     const activeUrl = latestHealth.communityUrl || DEFAULT_BEVY_COMMUNITY_URL;
     gateCommunityNote.replaceChildren(
-      document.createTextNode('Target community: '),
+      document.createTextNode(t('gate.auth.targetCommunity')),
       createEl('strong', { text: activeUrl }),
     );
   }
@@ -458,7 +570,7 @@ function syncHeroCompactState(activeTabId) {
   const effectiveCompact = userCompact || (activeTabId && activeTabId !== 'tab-public');
   heroBanner.classList.toggle('hero-compact', Boolean(effectiveCompact));
   if (btnHeroToggle) {
-    btnHeroToggle.textContent = userCompact ? 'Expand Banner' : 'Compact Banner';
+    btnHeroToggle.textContent = t(userCompact ? 'hero.btn.expand' : 'hero.btn.compact');
     btnHeroToggle.setAttribute('aria-expanded', userCompact ? 'false' : 'true');
   }
 }
@@ -609,10 +721,10 @@ function updateChapterBadge() {
       sessionChapter.id && sessionChapter.title && String(sessionChapter.id) !== sessionChapter.title
         ? ` (${sessionChapter.id})`
         : '';
-    badgeChapter.textContent = `Chapter: ${labelName}${idSuffix}`;
+    badgeChapter.textContent = t('header.badge.chapter.set', { label: labelName, idSuffix });
     badgeChapter.className = 'badge badge-button badge-ok';
   } else {
-    badgeChapter.textContent = 'Chapter: Not set (click to set)';
+    badgeChapter.textContent = t('header.badge.chapter.unset');
     badgeChapter.className = 'badge badge-button badge-neutral';
   }
 }
@@ -812,22 +924,22 @@ function populateConfigForm(cfg, health) {
 function renderHealthAndConfig(health, cfg) {
   latestHealth = health;
   badgeCommunity.textContent = health.configured
-    ? `Community: ${health.communityUrl}`
-    : 'Community: Not configured (click to set)';
+    ? t('header.badge.community.set', { url: health.communityUrl })
+    : t('header.badge.community.unset');
   badgeCommunity.className = `badge badge-button ${health.configured ? 'badge-ok' : 'badge-warn'}`;
 
   badgeAuth.textContent = health.authenticated
-    ? 'MCP Auth: Connected'
-    : 'MCP Auth: Signed out';
+    ? t('header.badge.auth.ok')
+    : t('header.badge.auth.out');
   badgeAuth.className = `badge ${health.authenticated ? 'badge-ok' : 'badge-warn'}`;
 
   if (mcpAuthCallout) {
     mcpAuthCallout.hidden = Boolean(health.authenticated);
   }
   if (cfgSessionHint) {
-    cfgSessionHint.textContent = health.hasOrganizerSession
-      ? 'An active session cookie is stored in server RAM. Leave blank to keep it, enter a new cookie to replace it, or click Clear Session Cookie.'
-      : 'Optional Bevy sessionid cookie stored in server RAM only (never saved to browser storage or disk).';
+    cfgSessionHint.textContent = t(
+      health.hasOrganizerSession ? 'auth.cfg.sessionHint.active' : 'auth.cfg.sessionHint.empty',
+    );
   }
   if (health.authenticated) {
     pendingOAuthRefreshAt = 0;
@@ -3155,16 +3267,16 @@ function syncReportScopeUi() {
   reportEventFinder.hidden = isChapter;
 
   if (isChapter) {
-    reportTargetLabel.textContent = 'Chapter ID or Slug';
-    reportTargetInput.placeholder = 'e.g. gdg-montreal or 954';
+    reportTargetLabel.textContent = t('reports.target.chapter');
+    reportTargetInput.placeholder = t('reports.target.chapter.ph');
     const cur = reportTargetInput.value.trim();
     const sessionChVal = getPublicChapterValue(sessionChapter);
     if (sessionChVal && (cur === '' || (sessionEvent && cur === sessionEvent.id))) {
       reportTargetInput.value = sessionChVal;
     }
   } else {
-    reportTargetLabel.textContent = 'Selected Event ID';
-    reportTargetInput.placeholder = 'Search below or enter Event ID (e.g. 128961)';
+    reportTargetLabel.textContent = t('reports.target.event');
+    reportTargetInput.placeholder = t('reports.target.event.ph');
     const cur = reportTargetInput.value.trim();
     const sessionChVals = sessionChapter
       ? [getPublicChapterValue(sessionChapter), getMcpChapterValue(sessionChapter), sessionChapter.input || '']
@@ -4552,6 +4664,10 @@ btnDownloadReport.addEventListener('click', async () => {
     true,
   );
 })();
+
+// Initialize saved theme (dark default) and language (English default) before fetching health
+setTheme(readLocalPref(PREF_THEME_KEY, 'dark'), { persist: false });
+setLanguage(readLocalPref(PREF_LANG_KEY, DEFAULT_LANG), { persist: false });
 
 // Initialize on load
 void refreshHealthAndConfig();

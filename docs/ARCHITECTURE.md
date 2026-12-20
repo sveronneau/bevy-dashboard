@@ -28,10 +28,12 @@ flowchart TD
         ModDom["modules/dom.js (Safe DOM, Fetch, Dialog & Table Helpers)"]
         ModSvg["modules/svg-charts.js (CSS-Tokenized SVGs & DOMParser Allowlist)"]
         ModCat["modules/mcp-catalog.js (MCP Scope Map & Access Classifier)"]
+        ModI18n["modules/i18n.js (English/French UI Translations)"]
         HTML --> AppJS
         AppJS --> ModDom
         AppJS --> ModSvg
         AppJS --> ModCat
+        AppJS --> ModI18n
     end
 
     subgraph Entrypoints["Server & CLI Entrypoints"]
@@ -139,7 +141,8 @@ src/
         └── modules/
             ├── dom.js       # Safe DOM/URL/fetch/table/dialog primitives
             ├── svg-charts.js # CSS-tokenized SVG charts & DOMParser HTML allowlist sanitizer
-            └── mcp-catalog.js # Live GDG MCP tool scope map & access classifier
+            ├── mcp-catalog.js # Live GDG MCP tool scope map & access classifier
+            └── i18n.js      # English (default) / French static & dynamic UI translations
 scripts/
 ├── lint.mjs                 # Strict tsc --noEmit, recursive JS syntax, web CSP/MWG & hygiene scan
 ├── build-assets.mjs         # Copies src/web/public/* to dist/src/web/public/ during npm run build
