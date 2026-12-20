@@ -15,7 +15,7 @@ A zero-runtime-dependency TypeScript and Node.js application for Bevy and Google
 1. **Bevy Community Assistant MCP Integration (`src/mcp/`)**:
    - Connects over Streamable HTTP (`POST`/`DELETE`, `MCP-Protocol-Version: 2025-03-26`, JSON-RPC 2.0 + `text/event-stream` SSE parsing, `Mcp-Session-Id` tracking, same-origin manual redirect handling up to 2 hops, automatic `401` token refresh & `404` session re-initialization).
    - Authenticates via **OAuth 2.1 + PKCE (`S256`)** with `/agent-setup/prompt.md` discovery, **RFC 9728** Protected Resource Metadata, **RFC 8414 / OIDC** Authorization Server Metadata, **RFC 8707** `resource` binding, **RFC 7591** Dynamic Client Registration (when `oauthClientId` is omitted), and single-flight `refresh_token` locking backed by atomic `0600` POSIX file persistence (`FileTokenStore`).
-   - Executes 7 permission-scoped organizer workflows: drafting chapter events, looking up chapter events (including drafts), checking in attendees & reading attendance summaries, reviewing/resolving moderation queues, reading/updating chapter info, searching community content, and listing/summarizing virtual event transcripts (with deterministic local summary fallback).
+   - Executes 11 permission-scoped organizer workflows: drafting chapter events, looking up chapter events (including drafts), checking in attendees & reading attendance summaries, reviewing/resolving moderation queues (enriched with moderation counts), reading/updating chapter info, searching community content, listing/summarizing virtual event transcripts (with deterministic local summary fallback), listing organized chapters (`get_my_chapters`), updating events, fetching cloud recordings, and listing/reading analytics dashboards—plus a schema-driven generic MCP tool runner (`callToolByName`).
 2. **Bevy Public APIs Integration (`src/public-api/`)**:
    - Strictly unauthenticated HTTP `GET` client (`credentials: 'omit'`, stripping `Authorization`, `Cookie`, `X-API-Key`, `Proxy-Authorization`, and `Set-Cookie`).
    - Supports `/api/chapter/`, `/api/chapter/{chapter}/event/` (with slug-to-ID fallback and `/api/search/chapter/` fallback on 403/404), `/api/event/`, `/api/event/{id}/speaker/` (with `/people/` fallback), `/api/event/{id}/agenda/`, and `/api/cohosted_event/`, plus visible public `ticketTiers`, `currency`, and `partners`.
@@ -24,6 +24,71 @@ A zero-runtime-dependency TypeScript and Node.js application for Bevy and Google
    - Optional server-RAM `organizerSessionId` (`BEVY_SESSION_ID` or runtime `POST /api/config`) unlocks `/api/ticket/`, `/api/discount/`, `/api/attendee/` (reduced in-memory to aggregate counts, daily registration dates, ticket-type counts, and discount-code counts with zero PII retained), and `/api/order/` (paid vs. open/abandoned checkout recovery value). When absent, public visible tiers are analyzed and OAuth Bearer mode falls back silently on `401`/`403`.
    - Computes 7-section `completenessScorePct`, tier fill/status (`sold-out`, `near-capacity`, `under-utilized`, `healthy`, `unlimited`), discount revenue buckets, promo utilization, daily registration velocity (all-time, 7-day, OLS slope), cap-constrained `Conservative`/`Expected`/`Optimistic` forecast scenarios, weekly milestones, bottlenecks, and a prioritized Strategy Playbook.
    - Exports in four formats: `json`, `markdown`, `csv` (RFC 4180, 31-column `CSV_REPORT_HEADERS`, formula-injection neutralization), and `html` (escaped HTML5 with light/dark `color-scheme`, `text-scale: scale`, KPI cards, pure inline `<svg>` charts/bars, and `http:`/`https:` link validation).
+
+---
+
+## Site & Application Overview
+
+```mermaid
+flowchart TD
+    subgraph ClientLayer["User Entrypoints"]
+        Browser["Web Organizer Dashboard (index.html, styles.css, app.js, modules/*)"]
+        CLI["CLI: bevy-manager (auth, public, mcp, report, serve)"]
+    end
+
+    subgraph WebUI["Site Navigation & Native Dialogs"]
+        Gate["2-Step Onboarding Gate (Step 1 OAuth or Public Mode, Step 2 Chapter Picker)"]
+        Tabs["4 Workspace Tabs: Public Explorer, Organizer Assistant (MCP), Event Reports, Connection & Auth"]
+        Dialogs["4 Native Dialogs: detail, chapter-picker, mcp-tool-runner, confirm-action"]
+        Gate --> Tabs
+        Tabs --> Dialogs
+    end
+
+    subgraph ServerLayer["Local Node.js Server (src/web/server.ts)"]
+        API["HTTP API & Security Middleware (Strict CSP, CSRF Checks, 1 MB Cap, bevy_oauth_bind)"]
+    end
+
+    subgraph Core["Zero-Dependency Core Services (src/)"]
+        Config["config.ts (CLI > Env > JSON > Defaults, SSRF Guard)"]
+        PublicClient["BevyPublicClient (GET only, credentials omit, PII-free)"]
+        OrgClient["BevyOrganizerApiClient (RAM sessionid or OAuth Bearer, PII-free)"]
+        OAuth["OAuthClient & Discovery (OAuth 2.1, PKCE S256, DCR)"]
+        McpClient["McpClient & OrganizerWorkflowService (11 Workflows + Tool Runner)"]
+        Reporting["Reporting & Analytics (aggregator, analytics, json/md/csv/html)"]
+    end
+
+    subgraph Storage["Local Storage Boundaries"]
+        SessStore["Browser sessionStorage (Public Chapter/Event IDs & UI Prefs Only)"]
+        RamSess["Server RAM (organizerSessionId Cookie Only)"]
+        TokenFile["FileTokenStore (.bevy-manager/tokens.json, 0600 POSIX)"]
+    end
+
+    subgraph Bevy["External Bevy Platform (gdg.community.dev)"]
+        BevyPublic["Public REST GET APIs (/api/chapter/, /api/event/, /api/cohosted_event/)"]
+        BevyOrg["Organizer REST APIs (/api/ticket/, /api/discount/, /api/attendee/, /api/order/, cohosting)"]
+        BevyMcp["Community Assistant MCP (/mcp/community/) & OAuth Endpoints"]
+    end
+
+    Browser --> WebUI
+    Browser -->|"sessionStorage sync"| SessStore
+    Tabs -->|"Fetch /api/*"| API
+    CLI --> Core
+    API --> Core
+    Config --> PublicClient
+    Config --> OrgClient
+    Config --> OAuth
+    Config --> McpClient
+    OrgClient -->|"RAM only"| RamSess
+    OAuth --> TokenFile
+    McpClient --> OAuth
+    Reporting --> PublicClient
+    Reporting --> OrgClient
+    Reporting --> McpClient
+    PublicClient --> BevyPublic
+    OrgClient --> BevyOrg
+    OAuth --> BevyMcp
+    McpClient --> BevyMcp
+```
 
 ---
 
