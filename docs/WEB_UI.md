@@ -1,6 +1,6 @@
 # Bevy Community Manager — Web Organizer Dashboard Guide
 
-> Complete user and engineering guide for the Web Organizer Dashboard (`src/web/public/index.html`, `src/web/public/styles.css`, `src/web/public/app.js`, and `src/web/public/modules/{dom,svg-charts,mcp-catalog}.js`) served by `bevy-manager serve`.
+> Complete user and engineering guide for the Web Organizer Dashboard (`src/web/public/index.html`, `src/web/public/styles.css`, `src/web/public/app.js`, and `src/web/public/modules/{dom,svg-charts,mcp-catalog,i18n}.js`) served by `bevy-manager serve`.
 
 ---
 
@@ -96,8 +96,10 @@ The Web Organizer Dashboard uses a design system inspired by `https://developers
     - `#hero-btn-reports`: Activates `#tab-reports` and focuses `#report-event-search-query`.
     - `#hero-btn-connect`: Activates `#tab-auth` and focuses `#cfg-community-url`.
     - `#btn-hero-toggle`: Persists compact/expanded banner preference in `sessionStorage` (`bevy_manager_hero_compact`). Secondary tabs automatically render `.hero-banner.hero-compact` to keep forms above the fold.
-- **Google Color Tokens & Typography**:
-  - Light and dark palettes defined in `:root` and `@media (prefers-color-scheme: dark)` (`--g-blue`, `--g-green`, `--g-yellow`, `--g-red`, `--bg`, `--surface`, `--surface-alt`, `--tonal-bg`, `--ok-*`, `--warn-*`, `--err-*`).
+- **Google Color Tokens, Dark-Default Theme & Typography**:
+  - Defaults to **Dark Mode** (`<html lang="en" data-theme="dark">`) with a header toggle (`#btn-theme-toggle`) switching between dark and light palettes (`:root[data-theme="dark"]` / `:root[data-theme="light"]`, persisted in `localStorage` as `bevy_manager_theme`).
+  - Includes an **English (default) / French** header language switcher (`#btn-lang-en` / `#btn-lang-fr` backed by `src/web/public/modules/i18n.js`, persisted in `localStorage` as `bevy_manager_lang`) using safe `textContent` / `setAttribute` updates only.
+  - Light and dark palettes define `--g-blue`, `--g-green`, `--g-yellow`, `--g-red`, `--bg`, `--surface`, `--surface-alt`, `--tonal-bg`, `--ok-*`, `--warn-*`, `--err-*`.
   - Font stack prioritizes `"Google Sans Text"`, `"Google Sans"`, and system sans-serif fonts; numeric tables, KPI values, and report metrics enable `font-variant-numeric: tabular-nums`.
   - Cards include `.card-eyebrow` uppercase labels and Material 3 pill buttons (`.btn`, `.btn-primary`, `.btn-secondary`, `.btn-small`) and segmented pill tablists (`.tablist`, `.report-tablist`).
 - **Accessibility & OS Integration**:
@@ -121,7 +123,7 @@ Three live status indicators sit inside `.header-badges`:
 
 ### 3.2 `window.sessionStorage` Persistence (Zero Secrets)
 
-Client-side state persists across page reloads within the browser tab via five `sessionStorage` keys containing **public identifiers and UI preferences only** (tokens and `organizerSessionId` are never written to browser storage):
+Client-side state persists across page reloads within the browser tab via five `sessionStorage` keys (public identifiers and UI preferences only), plus two non-secret `localStorage` UI preferences (`bevy_manager_theme` = `'dark' | 'light'`, defaulting to `'dark'`; `bevy_manager_lang` = `'en' | 'fr'`, defaulting to `'en'`). Tokens and `organizerSessionId` are **never** written to browser storage:
 
 | Key | Stored Shape | Purpose |
 |---|---|---|

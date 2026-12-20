@@ -238,8 +238,9 @@ Start the server (`npm start` or `node dist/src/cli/index.js serve`) and open `h
   - Once authenticated, advances to **Step 2 — Select Your Chapter** (calls `GET /api/mcp/my-chapters` via `get_my_chapters` first to display **Your Organized Chapters** with role badges, falling back silently to `/api/public/chapters` when empty, unavailable, or searching).
   - Signing out returns cleanly to Step 1.
 - **Design Language**: Redesigned UI inspired by `https://developers.google.com/program` and `https://gdg.community.dev/`, featuring a 4-color `.google-accent-bar`, sticky frosted `.site-header` with GDG bracket logo, collapsible `.hero-banner` with quick CTAs (`Open Event Reports`, `Configure Connection`, `Compact Banner`), sticky dismissible `.banner-region` status/error notifications, `withBusyAction()` duplicate-submit/`aria-busy` guards, Material 3 pill buttons/tabs, CSS-tokenized `.svg-*` charts, Google palette tokens, tabular numerals, light/dark `color-scheme`, OS `text-scale: scale`, `forced-colors: active`, and `prefers-reduced-motion` support.
-- **Header Badges & Session Persistence**:
+- **Header Badges, Theme/Language Controls & Session Persistence**:
   - Clickable `#badge-community` jumps to Connection & Auth settings; clickable `#badge-chapter` opens the native `<dialog id="chapter-picker-dialog" closedby="any">` quick-switch modal to set, search, or clear the active chapter without leaving the current tab; `#badge-auth` shows live MCP OAuth state.
+  - Header controls include a **Dark Mode (default) / Light Mode** toggle (`#btn-theme-toggle`, `localStorage` `bevy_manager_theme`) and an **English (default) / French** switcher (`#btn-lang-en` / `#btn-lang-fr`, `localStorage` `bevy_manager_lang`, backed by `src/web/public/modules/i18n.js`).
   - `window.sessionStorage` persists public identifiers and UI prefs only (zero secrets): `bevy_manager_session_chapter` (`{ id, slug, title, input }`), `bevy_manager_session_event` (`{ id, title, startDate }`), `bevy_manager_session_community`, `bevy_manager_hero_compact`, and `bevy_manager_gate_skip_public`.
   - Setting an active chapter (e.g., `gdg-montreal` / `954`) triggers `resolveSessionChapterMetadata()` to populate public chapter inputs with `slug || id || input` and MCP numeric chapter inputs with `id || input || slug`; switching `communityUrl` clears stale chapter/event session state.
 - **4 Accessible Workspace Tabs** (full `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard navigation + `#tab=public|mcp|reports|auth` URL hash sync):
@@ -261,7 +262,7 @@ Start the server (`npm start` or `node dist/src/cli/index.js serve`) and open `h
 
 | Method & Path | Query / Body Parameters | Behavior & Notes |
 |---|---|---|
-| `GET /`, `/index.html`, `/styles.css`, `/app.js`, `/modules/*.js`, `/favicon.ico` | — | Serves dashboard assets (`Cache-Control: no-cache`, `STRICT_CSP_HEADER`), allowlisted ES modules (`dom.js`, `svg-charts.js`, `mcp-catalog.js`), and `204` for `/favicon.ico`. |
+| `GET /`, `/index.html`, `/styles.css`, `/app.js`, `/modules/*.js`, `/favicon.ico` | — | Serves dashboard assets (`Cache-Control: no-cache`, `STRICT_CSP_HEADER`), allowlisted ES modules (`dom.js`, `svg-charts.js`, `mcp-catalog.js`, `i18n.js`), and `204` for `/favicon.ico`. |
 | `GET /api/health` | — | Returns `{ ok, configured, communityUrl, mcpEndpoint, authenticated, hasOrganizerSession, grantedScopes, redirectUri }` (works before `communityUrl` is set). `redirectUri` defaults to RFC 8252 loopback `http://127.0.0.1:<port>/api/auth/callback` even when bound to a non-loopback `serverHost`. |
 | `GET /api/config` | — | Returns `sanitizeConfig(activeConfig)` (`hasOrganizerSession` boolean; zero secrets/tokens). |
 | `POST /api/config` | JSON `RuntimeConfigPatch` | Applies mutable runtime config in memory, rebuilds clients, clears pending logins, returns `{ ok, config, health }`. Rejects immutable keys (`tokenStorePath`, `serverHost`, `serverPort`) with `400`. |

@@ -145,6 +145,22 @@ async function main() {
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
     assert.equal(await page.locator('#onboarding-gate').isVisible(), true, 'Onboarding gate should show initially');
     assert.equal(await page.locator('#gate-step-auth').isVisible(), true, 'Step 1 auth should show initially');
+    assert.equal(await page.getAttribute('html', 'data-theme'), 'dark', 'Dark mode should be the default theme');
+    assert.equal(await page.getAttribute('html', 'lang'), 'en', 'English should be the default language');
+
+    // Toggle theme to light and language to French, verify persistence across reload, then restore defaults
+    await page.click('#btn-theme-toggle');
+    assert.equal(await page.getAttribute('html', 'data-theme'), 'light', 'Theme toggle should switch to light mode');
+    await page.click('#btn-lang-fr');
+    assert.equal(await page.getAttribute('html', 'lang'), 'fr', 'Language toggle should switch to French');
+    assert.equal(await page.locator('#tab-public').textContent().then((s) => s.trim()), 'Explorateur public');
+    await page.reload({ waitUntil: 'networkidle' });
+    assert.equal(await page.getAttribute('html', 'data-theme'), 'light', 'Light mode should persist across reload');
+    assert.equal(await page.getAttribute('html', 'lang'), 'fr', 'French language should persist across reload');
+    await page.click('#btn-theme-toggle');
+    await page.click('#btn-lang-en');
+    assert.equal(await page.getAttribute('html', 'data-theme'), 'dark');
+    assert.equal(await page.getAttribute('html', 'lang'), 'en');
 
     await page.click('#btn-gate-skip-public');
     await page.waitForSelector('#tabs-bar, .tabs-bar', { state: 'visible' });

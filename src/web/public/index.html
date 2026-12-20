@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,7 +10,7 @@
 </head>
 <body>
   <div class="google-accent-bar" aria-hidden="true"></div>
-  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <a class="skip-link" href="#main-content" data-i18n="skip.main">Skip to main content</a>
 
   <header class="site-header">
     <div class="header-inner">
@@ -23,25 +23,49 @@
             <circle cx="21" cy="12" r="2.2" fill="#FBBC04"/>
           </svg>
           <div>
-            <h1>Bevy Community Manager</h1>
-            <p class="subtitle">GDG Chapter Operations, Public Explorer &amp; Event Analytics</p>
+            <h1 data-i18n="brand.title">Bevy Community Manager</h1>
+            <p class="subtitle" data-i18n="brand.subtitle">GDG Chapter Operations, Public Explorer &amp; Event Analytics</p>
           </div>
         </div>
       </div>
-      <div class="header-badges" aria-label="Connection Summary">
+      <div class="header-badges" aria-label="Connection Summary" data-i18n-aria-label="header.aria.badges">
         <button
           type="button"
           id="badge-community"
           class="badge badge-neutral badge-button"
           title="Configure target Bevy community"
+          data-i18n-title="header.badge.community.title"
         >Community: Checking...</button>
         <button
           type="button"
           id="badge-chapter"
-          class="badge badge-neutral badge-button"
+          class="badge badge-button badge-neutral"
           title="Set active chapter for this session"
+          data-i18n-title="header.badge.chapter.title"
         >Chapter: Not set</button>
         <span id="badge-auth" class="badge badge-neutral">MCP Auth: Checking...</span>
+        <div class="header-prefs" role="group" aria-label="Display Preferences" data-i18n-aria-label="header.aria.prefs">
+          <button
+            type="button"
+            id="btn-theme-toggle"
+            class="theme-toggle-btn"
+            aria-label="Switch to light mode"
+            aria-pressed="false"
+          >
+            <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span id="theme-toggle-label">Light</span>
+          </button>
+          <div class="lang-switch" role="group" aria-label="Language" data-i18n-aria-label="header.aria.lang">
+            <button type="button" id="btn-lang-en" class="lang-btn" aria-pressed="true" aria-label="English" data-i18n-aria-label="lang.en.aria">EN</button>
+            <button type="button" id="btn-lang-fr" class="lang-btn" aria-pressed="false" aria-label="Français" data-i18n-aria-label="lang.fr.aria">FR</button>
+          </div>
+        </div>
       </div>
     </div>
   </header>
@@ -49,22 +73,22 @@
   <main id="main-content" class="container">
     <section id="onboarding-gate" class="onboarding-gate" aria-labelledby="onboarding-title" hidden>
       <div class="onboarding-card card">
-        <div class="onboarding-steps" aria-label="Setup Steps">
+        <div class="onboarding-steps" aria-label="Setup Steps" data-i18n-aria-label="gate.steps.aria">
           <div id="gate-step-ind-1" class="step-pill is-active">
             <span class="step-num" aria-hidden="true">1</span>
-            <span>OAuth Sign-In</span>
+            <span data-i18n="gate.step1.pill">OAuth Sign-In</span>
           </div>
           <div class="step-connector" aria-hidden="true"></div>
           <div id="gate-step-ind-2" class="step-pill">
             <span class="step-num" aria-hidden="true">2</span>
-            <span>Select Your Chapter</span>
+            <span data-i18n="gate.step2.pill">Select Your Chapter</span>
           </div>
         </div>
 
         <div id="gate-step-auth" class="onboarding-step-panel">
-          <span class="hero-eyebrow">Organizer Sign-In</span>
-          <h2 id="onboarding-title" class="onboarding-title">Sign in with your Bevy organizer account</h2>
-          <p class="help-text">Connect securely via OAuth 2.1 + PKCE to access your chapters, Community Assistant MCP workflows, and rich event analytics. Tokens remain server-side and are never stored in the browser.</p>
+          <span class="hero-eyebrow" data-i18n="gate.auth.eyebrow">Organizer Sign-In</span>
+          <h2 id="onboarding-title" class="onboarding-title" data-i18n="gate.auth.title">Sign in with your Bevy organizer account</h2>
+          <p class="help-text" data-i18n="gate.auth.help">Connect securely via OAuth 2.1 + PKCE to access your chapters, Community Assistant MCP workflows, and rich event analytics. Tokens remain server-side and are never stored in the browser.</p>
 
           <p id="gate-community-note" class="gate-meta-line">Target community: <strong>https://gdg.community.dev</strong></p>
 
@@ -72,64 +96,64 @@
           <div id="gate-auth-status" class="banner banner-status" role="status" aria-live="polite" hidden></div>
 
           <div class="onboarding-actions">
-            <button type="button" id="btn-gate-oauth-login" class="btn btn-primary">Sign in with Bevy OAuth</button>
-            <button type="button" id="btn-gate-auth-refresh" class="btn btn-secondary">Check Sign-In Status</button>
-            <button type="button" id="btn-gate-skip-public" class="btn btn-secondary">Continue in Public Mode</button>
+            <button type="button" id="btn-gate-oauth-login" class="btn btn-primary" data-i18n="gate.auth.btnLogin">Sign in with Bevy OAuth</button>
+            <button type="button" id="btn-gate-auth-refresh" class="btn btn-secondary" data-i18n="gate.auth.btnRefresh">Check Sign-In Status</button>
+            <button type="button" id="btn-gate-skip-public" class="btn btn-secondary" data-i18n="gate.auth.btnSkip">Continue in Public Mode</button>
           </div>
 
           <form id="form-gate-callback" class="stack-form subpanel gate-options" hidden>
             <div class="field">
-              <label for="gate-callback-url">Remote browser? Paste the callback URL after Google/Bevy sign-in</label>
+              <label for="gate-callback-url" data-i18n="gate.callback.label">Remote browser? Paste the callback URL after Google/Bevy sign-in</label>
               <p class="help-text">Bevy only redirects to <code>127.0.0.1</code> or <code>https://</code>. If the sign-in tab finishes on a &ldquo;can&rsquo;t connect to 127.0.0.1&rdquo; page, copy its full URL and paste it below.</p>
               <input id="gate-callback-url" type="url" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="http://127.0.0.1:3847/api/auth/callback?code=...&amp;state=...">
             </div>
             <div class="form-actions">
-              <button type="submit" class="btn btn-primary btn-small">Complete Sign-In</button>
+              <button type="submit" class="btn btn-primary btn-small" data-i18n="gate.callback.btn">Complete Sign-In</button>
             </div>
           </form>
 
           <details id="gate-auth-options" class="advanced-settings gate-options">
-            <summary>Advanced sign-in options (OAuth Client ID or Session Cookie)</summary>
+            <summary data-i18n="gate.options.summary">Advanced sign-in options (OAuth Client ID or Session Cookie)</summary>
             <form id="form-gate-config" class="stack-form advanced-settings-body">
               <div class="form-row">
                 <div class="field">
-                  <label for="gate-community-url">Community URL</label>
+                  <label for="gate-community-url" data-i18n="gate.options.communityUrl">Community URL</label>
                   <input id="gate-community-url" type="url" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="https://gdg.community.dev">
                 </div>
                 <div class="field">
-                  <label for="gate-oauth-client-id">OAuth Client ID (optional)</label>
-                  <input id="gate-oauth-client-id" type="text" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="Leave blank for Dynamic Client Registration">
+                  <label for="gate-oauth-client-id" data-i18n="gate.options.clientId">OAuth Client ID (optional)</label>
+                  <input id="gate-oauth-client-id" type="text" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="Leave blank for Dynamic Client Registration" data-i18n-placeholder="gate.options.clientId.ph">
                 </div>
               </div>
               <div class="field">
                 <label for="gate-organizer-session">Organizer Session Cookie <code>sessionid</code> (optional, server RAM only)</label>
-                <input id="gate-organizer-session" type="password" autocomplete="off" spellcheck="false" placeholder="Optional Bevy sessionid cookie (never saved to disk or browser storage)">
+                <input id="gate-organizer-session" type="password" autocomplete="off" spellcheck="false" placeholder="Optional Bevy sessionid cookie (never saved to disk or browser storage)" data-i18n-placeholder="gate.options.session.ph">
               </div>
               <div class="form-actions">
-                <button type="submit" class="btn btn-secondary btn-small">Save Connection Options</button>
+                <button type="submit" class="btn btn-secondary btn-small" data-i18n="gate.options.save">Save Connection Options</button>
               </div>
             </form>
           </details>
         </div>
 
         <div id="gate-step-chapter" class="onboarding-step-panel" hidden>
-          <span class="hero-eyebrow">Organizer Chapter</span>
-          <h2 class="onboarding-title">Which chapter are you an organizer of?</h2>
-          <p class="help-text">Choose your chapter to pre-fill Public Explorer, Event Reports, and Community Assistant MCP workflows across this session.</p>
+          <span class="hero-eyebrow" data-i18n="gate.chapter.eyebrow">Organizer Chapter</span>
+          <h2 class="onboarding-title" data-i18n="gate.chapter.title">Which chapter are you an organizer of?</h2>
+          <p class="help-text" data-i18n="gate.chapter.help">Choose your chapter to pre-fill Public Explorer, Event Reports, and Community Assistant MCP workflows across this session.</p>
 
           <div id="gate-chapter-error" class="banner banner-error" role="alert" aria-live="assertive" hidden></div>
 
           <form id="form-gate-chapter" class="stack-form">
             <div class="form-row">
               <div class="field">
-                <label for="gate-chapter-input">Search or enter chapter slug / ID</label>
-                <input id="gate-chapter-input" type="search" enterkeyhint="search" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="e.g. gdg-montreal or 954">
+                <label for="gate-chapter-input" data-i18n="gate.chapter.label">Search or enter chapter slug / ID</label>
+                <input id="gate-chapter-input" type="search" enterkeyhint="search" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="e.g. gdg-montreal or 954" data-i18n-placeholder="gate.chapter.ph">
               </div>
             </div>
             <div class="onboarding-actions">
-              <button type="submit" class="btn btn-primary">Continue to Dashboard</button>
-              <button type="button" id="btn-gate-chapter-search" class="btn btn-secondary">Search Chapters</button>
-              <button type="button" id="btn-gate-logout" class="btn btn-secondary">Sign Out</button>
+              <button type="submit" class="btn btn-primary" data-i18n="gate.chapter.btnContinue">Continue to Dashboard</button>
+              <button type="button" id="btn-gate-chapter-search" class="btn btn-secondary" data-i18n="gate.chapter.btnSearch">Search Chapters</button>
+              <button type="button" id="btn-gate-logout" class="btn btn-secondary" data-i18n="gate.chapter.btnLogout">Sign Out</button>
             </div>
           </form>
 
@@ -140,12 +164,12 @@
 
     <section id="hero-banner" class="hero-banner" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <span class="hero-eyebrow">GDG &amp; Bevy Organizer Suite</span>
-        <h2 id="hero-title" class="hero-title">Manage chapters, automate organizer workflows &amp; forecast event impact</h2>
-        <p class="hero-subtitle">Unify public chapter discovery, Community Assistant MCP workflows, and full-funnel ticket &amp; attendance analytics in one workspace.</p>
+        <span class="hero-eyebrow" data-i18n="hero.eyebrow">GDG &amp; Bevy Organizer Suite</span>
+        <h2 id="hero-title" class="hero-title" data-i18n="hero.title">Manage chapters, automate organizer workflows &amp; forecast event impact</h2>
+        <p class="hero-subtitle" data-i18n="hero.subtitle">Unify public chapter discovery, Community Assistant MCP workflows, and full-funnel ticket &amp; attendance analytics in one workspace.</p>
         <div class="hero-actions">
-          <button type="button" id="hero-btn-reports" class="btn btn-primary">Open Event Reports</button>
-          <button type="button" id="hero-btn-connect" class="btn btn-secondary">Configure Connection</button>
+          <button type="button" id="hero-btn-reports" class="btn btn-primary" data-i18n="hero.btn.reports">Open Event Reports</button>
+          <button type="button" id="hero-btn-connect" class="btn btn-secondary" data-i18n="hero.btn.connect">Configure Connection</button>
           <button type="button" id="btn-hero-toggle" class="btn btn-secondary btn-small hero-toggle-btn" aria-expanded="true">Compact Banner</button>
         </div>
       </div>
@@ -172,8 +196,8 @@
       <div id="error-banner" class="banner banner-error" role="alert" aria-live="assertive" hidden></div>
     </div>
 
-    <nav class="tabs-bar" aria-label="Workspace Sections">
-      <div role="tablist" aria-label="Organizer Dashboard Views" class="tablist">
+    <nav class="tabs-bar" aria-label="Workspace Sections" data-i18n-aria-label="nav.aria">
+      <div role="tablist" aria-label="Organizer Dashboard Views" data-i18n-aria-label="tablist.aria" class="tablist">
         <button
           type="button"
           role="tab"
@@ -187,7 +211,7 @@
             <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/>
             <path d="M20 20L16.2 16.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
           </svg>
-          <span>Public Explorer</span>
+          <span data-i18n="tab.public">Public Explorer</span>
         </button>
         <button
           type="button"
@@ -201,7 +225,7 @@
           <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
             <path d="M12 3L14.5 9.5L21 12L14.5 14.5L12 21L9.5 14.5L3 12L9.5 9.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
           </svg>
-          <span>Organizer Assistant (MCP)</span>
+          <span data-i18n="tab.mcp">Organizer Assistant (MCP)</span>
         </button>
         <button
           type="button"
@@ -215,7 +239,7 @@
           <svg class="tab-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
             <path d="M4 19V9M10 19V5M16 19V12M22 19H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
           </svg>
-          <span>Event Reports</span>
+          <span data-i18n="tab.reports">Event Reports</span>
         </button>
         <button
           type="button"
@@ -230,7 +254,7 @@
             <rect x="4" y="11" width="16" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
             <path d="M8 11V7a4 4 0 0 1 8 0v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
           </svg>
-          <span>Connection &amp; Auth</span>
+          <span data-i18n="tab.auth">Connection &amp; Auth</span>
         </button>
       </div>
     </nav>
@@ -244,46 +268,46 @@
     >
       <div class="grid-two">
         <section class="card">
-          <span class="card-eyebrow">Public API</span>
-          <h2>Chapters Directory</h2>
+          <span class="card-eyebrow" data-i18n="public.eyebrow">Public API</span>
+          <h2 data-i18n="public.chapters.title">Chapters Directory</h2>
           <p class="help-text">Unauthenticated read-only GET lookup via <code>/api/chapter/</code>.</p>
           <form id="form-public-chapters" class="inline-form">
             <div class="field">
-              <label for="chapters-search">Search chapters</label>
-              <input id="chapters-search" name="search" type="search" enterkeyhint="search" placeholder="e.g. San Francisco">
+              <label for="chapters-search" data-i18n="public.chapters.search">Search chapters</label>
+              <input id="chapters-search" name="search" type="search" enterkeyhint="search" placeholder="e.g. San Francisco" data-i18n-placeholder="public.chapters.search.ph">
             </div>
-            <button type="submit" class="btn btn-primary">Load Chapters</button>
+            <button type="submit" class="btn btn-primary" data-i18n="public.chapters.btn">Load Chapters</button>
           </form>
           <div id="public-chapters-output" class="output-area"></div>
         </section>
 
         <section class="card">
-          <span class="card-eyebrow">Public API</span>
-          <h2>Public Events</h2>
+          <span class="card-eyebrow" data-i18n="public.eyebrow">Public API</span>
+          <h2 data-i18n="public.events.title">Public Events</h2>
           <p class="help-text">Read-only GET lookup via <code>/api/event/</code> or chapter events.</p>
           <form id="form-public-events" class="stack-form">
             <div class="form-row">
               <div class="field">
-                <label for="events-chapter">Chapter ID or Slug (optional)</label>
-                <input id="events-chapter" name="chapter" type="text" placeholder="e.g. sf-cloud-builders">
+                <label for="events-chapter" data-i18n="public.events.chapter">Chapter ID or Slug (optional)</label>
+                <input id="events-chapter" name="chapter" type="text" placeholder="e.g. sf-cloud-builders" data-i18n-placeholder="public.events.chapter.ph">
               </div>
               <div class="field">
-                <label for="events-status">Status (optional)</label>
-                <input id="events-status" name="status" type="text" placeholder="e.g. Published">
+                <label for="events-status" data-i18n="public.events.status">Status (optional)</label>
+                <input id="events-status" name="status" type="text" placeholder="e.g. Published" data-i18n-placeholder="public.events.status.ph">
               </div>
             </div>
             <div class="form-row">
               <div class="field">
-                <label for="events-search">Search query (optional)</label>
-                <input id="events-search" name="search" type="search" enterkeyhint="search" placeholder="Title or keyword">
+                <label for="events-search" data-i18n="public.events.search">Search query (optional)</label>
+                <input id="events-search" name="search" type="search" enterkeyhint="search" placeholder="Title or keyword" data-i18n-placeholder="public.events.search.ph">
               </div>
               <div class="field field-checkbox">
                 <input id="events-cohosting" name="allowsCohosting" type="checkbox">
-                <label for="events-cohosting">Allows co-hosting only</label>
+                <label for="events-cohosting" data-i18n="public.events.cohosting">Allows co-hosting only</label>
               </div>
             </div>
             <div class="form-actions">
-              <button type="submit" class="btn btn-primary">Search Public Events</button>
+              <button type="submit" class="btn btn-primary" data-i18n="public.events.btn">Search Public Events</button>
             </div>
           </form>
           <div id="public-events-output" class="output-area"></div>
@@ -291,16 +315,16 @@
       </div>
 
       <section class="card">
-        <span class="card-eyebrow">Public API</span>
-        <h2>Event Snapshot &amp; Co-hosted Chapters</h2>
-        <p class="help-text">Inspect normalized event details, speakers, agenda, and co-hosted partner chapters without credentials.</p>
+        <span class="card-eyebrow" data-i18n="public.eyebrow">Public API</span>
+        <h2 data-i18n="public.detail.title">Event Snapshot &amp; Co-hosted Chapters</h2>
+        <p class="help-text" data-i18n="public.detail.help">Inspect normalized event details, speakers, agenda, and co-hosted partner chapters without credentials.</p>
         <form id="form-public-event-detail" class="inline-form">
           <div class="field">
-            <label for="public-event-id">Event ID</label>
-            <input id="public-event-id" name="eventId" type="text" required placeholder="e.g. 5001">
+            <label for="public-event-id" data-i18n="public.detail.eventId">Event ID</label>
+            <input id="public-event-id" name="eventId" type="text" required placeholder="e.g. 5001" data-i18n-placeholder="public.detail.eventId.ph">
           </div>
-          <button type="submit" class="btn btn-primary">Inspect Event</button>
-          <button type="button" id="btn-public-cohosts" class="btn btn-secondary">Load Co-hosts</button>
+          <button type="submit" class="btn btn-primary" data-i18n="public.detail.btnInspect">Inspect Event</button>
+          <button type="button" id="btn-public-cohosts" class="btn btn-secondary" data-i18n="public.detail.btnCohosts">Load Co-hosts</button>
         </form>
         <div id="public-event-detail-output" class="output-area"></div>
       </section>
@@ -316,225 +340,225 @@
     >
       <div id="mcp-auth-callout" class="warnings-box callout-row" hidden>
         <p class="callout-text"><strong>OAuth sign-in required:</strong> Community Assistant MCP workflows require an authenticated Bevy organizer session before submitting.</p>
-        <button type="button" id="btn-mcp-goto-auth" class="btn btn-secondary btn-small">Go to Connection &amp; Auth</button>
+        <button type="button" id="btn-mcp-goto-auth" class="btn btn-secondary btn-small" data-i18n="mcp.authCallout.btn">Go to Connection &amp; Auth</button>
       </div>
 
       <section class="card">
         <div class="card-header-row">
           <div>
-            <span class="card-eyebrow">Community Assistant MCP</span>
-            <h2>MCP Server Tools</h2>
-            <p class="help-text">Permission-scoped organizer tools discovered from the Community Assistant MCP server.</p>
+            <span class="card-eyebrow" data-i18n="mcp.tools.eyebrow">Community Assistant MCP</span>
+            <h2 data-i18n="mcp.tools.title">MCP Server Tools</h2>
+            <p class="help-text" data-i18n="mcp.tools.help">Permission-scoped organizer tools discovered from the Community Assistant MCP server.</p>
           </div>
-          <button type="button" id="btn-mcp-tools" class="btn btn-secondary">Discover Tools</button>
+          <button type="button" id="btn-mcp-tools" class="btn btn-secondary" data-i18n="mcp.tools.btn">Discover Tools</button>
         </div>
         <div id="mcp-tools-output" class="output-area"></div>
       </section>
 
       <section id="mcp-result-card" class="card">
-        <span class="card-eyebrow">MCP Output</span>
-        <h2>Workflow Result</h2>
+        <span class="card-eyebrow" data-i18n="mcp.result.eyebrow">MCP Output</span>
+        <h2 data-i18n="mcp.result.title">Workflow Result</h2>
         <div id="mcp-workflow-output" class="output-area">
-          <p class="muted">Run any Community Assistant workflow below to inspect structured output and quick actions.</p>
+          <p class="muted" data-i18n="mcp.result.empty">Run any Community Assistant workflow below to inspect structured output and quick actions.</p>
         </div>
       </section>
 
       <div class="grid-two">
         <section class="card">
-          <span class="card-eyebrow">Workflow 1</span>
-          <h2>1. Draft Chapter Event</h2>
+          <span class="card-eyebrow" data-i18n="mcp.wf1.eyebrow">Workflow 1</span>
+          <h2 data-i18n="mcp.wf1.title">1. Draft Chapter Event</h2>
           <form id="form-mcp-draft" class="stack-form">
             <div class="form-row">
               <div class="field">
-                <label for="draft-chapter-id">Chapter ID</label>
+                <label for="draft-chapter-id" data-i18n="field.chapterId">Chapter ID</label>
                 <input id="draft-chapter-id" name="chapterId" type="text" required placeholder="e.g. 954">
               </div>
               <div class="field">
-                <label for="draft-title">Event Title</label>
+                <label for="draft-title" data-i18n="field.eventTitle">Event Title</label>
                 <input id="draft-title" name="title" type="text" required placeholder="Monthly Meetup">
               </div>
             </div>
             <div class="form-row">
               <div class="field">
-                <label for="draft-start">Start Date (ISO 8601)</label>
+                <label for="draft-start" data-i18n="field.startIso">Start Date (ISO 8601)</label>
                 <input id="draft-start" name="startDate" type="text" required placeholder="2026-11-10T18:00:00Z">
               </div>
               <div class="field">
-                <label for="draft-end">End Date (optional)</label>
+                <label for="draft-end" data-i18n="field.endIso">End Date (optional)</label>
                 <input id="draft-end" name="endDate" type="text" placeholder="2026-11-10T20:00:00Z">
               </div>
             </div>
             <div class="form-row">
               <div class="field">
-                <label for="draft-start-picker">Local Start Picker (syncs ISO 8601)</label>
+                <label for="draft-start-picker" data-i18n="field.startPicker">Local Start Picker (syncs ISO 8601)</label>
                 <input id="draft-start-picker" type="datetime-local">
               </div>
               <div class="field field-end-align">
-                <button type="button" id="btn-draft-fill-next-week" class="btn btn-secondary btn-small">Fill Next Week (+7d)</button>
+                <button type="button" id="btn-draft-fill-next-week" class="btn btn-secondary btn-small" data-i18n="mcp.wf1.fillNextWeek">Fill Next Week (+7d)</button>
               </div>
             </div>
             <div class="form-row">
               <div class="field">
-                <label for="draft-type">Event Type (optional)</label>
+                <label for="draft-type" data-i18n="field.eventTypeOpt">Event Type (optional)</label>
                 <input id="draft-type" name="eventType" type="text" placeholder="Workshop">
               </div>
               <div class="field field-checkbox">
                 <input id="draft-virtual" name="isVirtual" type="checkbox">
-                <label for="draft-virtual">Virtual event</label>
+                <label for="draft-virtual" data-i18n="field.virtualEvent">Virtual event</label>
               </div>
             </div>
             <div class="field">
-              <label for="draft-desc">Description (optional)</label>
+              <label for="draft-desc" data-i18n="field.descriptionOpt">Description (optional)</label>
               <textarea id="draft-desc" name="description" rows="2"></textarea>
             </div>
-            <button type="submit" class="btn btn-primary">Create Event Draft</button>
+            <button type="submit" class="btn btn-primary" data-i18n="mcp.wf1.btn">Create Event Draft</button>
           </form>
         </section>
 
         <section class="card">
-          <span class="card-eyebrow">Workflow 2</span>
-          <h2>2. Look Up Chapter Events</h2>
+          <span class="card-eyebrow" data-i18n="mcp.wf2.eyebrow">Workflow 2</span>
+          <h2 data-i18n="mcp.wf2.title">2. Look Up Chapter Events</h2>
           <form id="form-mcp-lookup" class="stack-form">
             <div class="form-row">
               <div class="field">
-                <label for="lookup-chapter-id">Chapter ID</label>
+                <label for="lookup-chapter-id" data-i18n="field.chapterId">Chapter ID</label>
                 <input id="lookup-chapter-id" name="chapterId" type="text" required placeholder="e.g. 954">
               </div>
               <div class="field">
-                <label for="lookup-status">Status (optional)</label>
+                <label for="lookup-status" data-i18n="field.statusOpt">Status (optional)</label>
                 <input id="lookup-status" name="status" type="text" placeholder="Draft or Published">
               </div>
             </div>
             <div class="form-row">
               <div class="field">
-                <label for="lookup-query">Query (optional)</label>
+                <label for="lookup-query" data-i18n="field.queryOpt">Query (optional)</label>
                 <input id="lookup-query" name="query" type="search" enterkeyhint="search" placeholder="Keyword">
               </div>
               <div class="field">
-                <label for="lookup-limit">Limit (optional)</label>
+                <label for="lookup-limit" data-i18n="field.limitOpt">Limit (optional)</label>
                 <input id="lookup-limit" name="limit" type="number" min="1" max="100">
               </div>
             </div>
-            <button type="submit" class="btn btn-primary">Look Up Events</button>
+            <button type="submit" class="btn btn-primary" data-i18n="mcp.wf2.btn">Look Up Events</button>
           </form>
         </section>
 
         <section class="card">
-          <span class="card-eyebrow">Workflow 3</span>
-          <h2>3. Attendee Check-In &amp; Attendance</h2>
-          <p class="help-text">Check-In requires Event ID plus either Attendee ID or Registration ID. Attendance Summary requires Event ID only.</p>
+          <span class="card-eyebrow" data-i18n="mcp.wf3.eyebrow">Workflow 3</span>
+          <h2 data-i18n="mcp.wf3.title">3. Attendee Check-In &amp; Attendance</h2>
+          <p class="help-text" data-i18n="mcp.wf3.help">Check-In requires Event ID plus either Attendee ID or Registration ID. Attendance Summary requires Event ID only.</p>
           <form id="form-mcp-checkin" class="stack-form">
             <div class="form-row">
               <div class="field">
-                <label for="checkin-event-id">Event ID</label>
+                <label for="checkin-event-id" data-i18n="field.eventId">Event ID</label>
                 <input id="checkin-event-id" name="eventId" type="text" required placeholder="e.g. 101">
               </div>
               <div class="field">
-                <label for="checkin-attendee-id">Attendee ID</label>
+                <label for="checkin-attendee-id" data-i18n="field.attendeeId">Attendee ID</label>
                 <input id="checkin-attendee-id" name="attendeeId" type="text" placeholder="e.g. att-2">
               </div>
             </div>
             <div class="form-row">
               <div class="field">
-                <label for="checkin-reg-id">Registration ID</label>
+                <label for="checkin-reg-id" data-i18n="field.registrationId">Registration ID</label>
                 <input id="checkin-reg-id" name="registrationId" type="text" placeholder="e.g. reg-2">
               </div>
               <div class="field field-checkbox">
                 <input id="checkin-undo" name="undo" type="checkbox">
-                <label for="checkin-undo">Undo check-in</label>
+                <label for="checkin-undo" data-i18n="mcp.wf3.undo">Undo check-in</label>
               </div>
             </div>
             <div class="form-actions">
-              <button type="submit" class="btn btn-primary">Submit Check-In</button>
-              <button type="button" id="btn-mcp-attendance-summary" class="btn btn-secondary">Attendance Summary</button>
+              <button type="submit" class="btn btn-primary" data-i18n="mcp.wf3.btnSubmit">Submit Check-In</button>
+              <button type="button" id="btn-mcp-attendance-summary" class="btn btn-secondary" data-i18n="mcp.wf3.btnSummary">Attendance Summary</button>
             </div>
           </form>
         </section>
 
         <section class="card">
-          <span class="card-eyebrow">Workflow 4</span>
-          <h2>4. Moderation Queue</h2>
+          <span class="card-eyebrow" data-i18n="mcp.wf4.eyebrow">Workflow 4</span>
+          <h2 data-i18n="mcp.wf4.title">4. Moderation Queue</h2>
           <form id="form-mcp-moderation" class="stack-form">
             <div class="form-row">
               <div class="field">
-                <label for="mod-chapter-id">Chapter ID (optional)</label>
+                <label for="mod-chapter-id" data-i18n="field.chapterIdOpt">Chapter ID (optional)</label>
                 <input id="mod-chapter-id" name="chapterId" type="text" placeholder="e.g. 954">
               </div>
               <div class="field">
-                <label for="mod-status">Status (optional)</label>
+                <label for="mod-status" data-i18n="field.statusOpt">Status (optional)</label>
                 <input id="mod-status" name="status" type="text" placeholder="pending">
               </div>
             </div>
             <div class="form-row">
               <div class="field">
-                <label for="mod-item-id">Item ID (to resolve)</label>
+                <label for="mod-item-id" data-i18n="field.modItemId">Item ID (to resolve)</label>
                 <input id="mod-item-id" name="itemId" type="text" placeholder="e.g. mod-1">
               </div>
               <div class="field">
-                <label for="mod-decision">Decision</label>
+                <label for="mod-decision" data-i18n="field.decision">Decision</label>
                 <select id="mod-decision" name="decision">
-                  <option value="">List queue only</option>
-                  <option value="approve">Approve</option>
-                  <option value="reject">Reject</option>
-                  <option value="flag">Flag</option>
+                  <option value="" data-i18n="mcp.wf4.listOnly">List queue only</option>
+                  <option value="approve" data-i18n="mcp.wf4.approve">Approve</option>
+                  <option value="reject" data-i18n="mcp.wf4.reject">Reject</option>
+                  <option value="flag" data-i18n="mcp.wf4.flag">Flag</option>
                 </select>
               </div>
             </div>
             <div class="field">
-              <label for="mod-note">Moderator Note (optional)</label>
+              <label for="mod-note" data-i18n="field.modNote">Moderator Note (optional)</label>
               <input id="mod-note" name="note" type="text" placeholder="Reason or context">
             </div>
-            <button type="submit" class="btn btn-primary">Run Moderation Action</button>
+            <button type="submit" class="btn btn-primary" data-i18n="mcp.wf4.btn">Run Moderation Action</button>
           </form>
         </section>
 
         <section class="card">
-          <span class="card-eyebrow">Workflow 5</span>
-          <h2>5. Chapter Info</h2>
+          <span class="card-eyebrow" data-i18n="mcp.wf5.eyebrow">Workflow 5</span>
+          <h2 data-i18n="mcp.wf5.title">5. Chapter Info</h2>
           <form id="form-mcp-chapter-info" class="stack-form">
             <div class="form-row">
               <div class="field">
-                <label for="chinfo-id">Chapter ID</label>
+                <label for="chinfo-id" data-i18n="field.chapterId">Chapter ID</label>
                 <input id="chinfo-id" name="chapterId" type="text" required placeholder="e.g. 954">
               </div>
               <div class="field">
-                <label for="chinfo-title">Title (to update)</label>
+                <label for="chinfo-title" data-i18n="field.titleUpdate">Title (to update)</label>
                 <input id="chinfo-title" name="title" type="text" placeholder="Leave blank to read only">
               </div>
             </div>
             <div class="form-row">
               <div class="field">
-                <label for="chinfo-city">City</label>
+                <label for="chinfo-city" data-i18n="field.city">City</label>
                 <input id="chinfo-city" name="city" type="text">
               </div>
               <div class="field">
-                <label for="chinfo-timezone">Timezone</label>
+                <label for="chinfo-timezone" data-i18n="field.timezone">Timezone</label>
                 <input id="chinfo-timezone" name="timezone" type="text" placeholder="America/Toronto">
               </div>
             </div>
             <div class="field">
-              <label for="chinfo-desc">Description</label>
+              <label for="chinfo-desc" data-i18n="field.description">Description</label>
               <textarea id="chinfo-desc" name="description" rows="2"></textarea>
             </div>
-            <button type="submit" class="btn btn-primary">Get or Update Chapter Info</button>
+            <button type="submit" class="btn btn-primary" data-i18n="mcp.wf5.btn">Get or Update Chapter Info</button>
           </form>
         </section>
 
         <section class="card">
-          <span class="card-eyebrow">Workflows 6 &amp; 7</span>
-          <h2>6. Search &amp; 7. Virtual Transcripts</h2>
+          <span class="card-eyebrow" data-i18n="mcp.wf6.eyebrow">Workflows 6 &amp; 7</span>
+          <h2 data-i18n="mcp.wf6.title">6. Search &amp; 7. Virtual Transcripts</h2>
           <form id="form-mcp-search" class="stack-form">
             <div class="form-row">
               <div class="field">
-                <label for="search-query">Community Search Query</label>
+                <label for="search-query" data-i18n="field.searchQuery">Community Search Query</label>
                 <input id="search-query" name="query" type="search" enterkeyhint="search" required placeholder="e.g. workshop">
               </div>
               <div class="field">
-                <label for="search-chapter">Chapter ID (optional)</label>
+                <label for="search-chapter" data-i18n="field.chapterIdOpt">Chapter ID (optional)</label>
                 <input id="search-chapter" name="chapterId" type="text">
               </div>
             </div>
-            <button type="submit" class="btn btn-primary">Search Community</button>
+            <button type="submit" class="btn btn-primary" data-i18n="mcp.wf6.btnSearch">Search Community</button>
           </form>
 
           <hr class="divider">
@@ -542,83 +566,83 @@
           <form id="form-mcp-transcripts" class="stack-form">
             <div class="form-row">
               <div class="field">
-                <label for="transcript-event-id">Event ID</label>
+                <label for="transcript-event-id" data-i18n="field.eventId">Event ID</label>
                 <input id="transcript-event-id" name="eventId" type="text" required placeholder="e.g. 101">
               </div>
               <div class="field">
-                <label for="transcript-id">Transcript ID (optional)</label>
+                <label for="transcript-id" data-i18n="field.transcriptIdOpt">Transcript ID (optional)</label>
                 <input id="transcript-id" name="transcriptId" type="text">
               </div>
             </div>
             <div class="form-actions">
-              <button type="button" id="btn-list-transcripts" class="btn btn-secondary">List Transcripts</button>
-              <button type="submit" class="btn btn-primary">Summarize Transcript</button>
+              <button type="button" id="btn-list-transcripts" class="btn btn-secondary" data-i18n="mcp.wf7.btnList">List Transcripts</button>
+              <button type="submit" class="btn btn-primary" data-i18n="mcp.wf7.btnSummarize">Summarize Transcript</button>
             </div>
           </form>
         </section>
 
         <section class="card">
-          <span class="card-eyebrow">Workflow 8</span>
-          <h2>8. Update Event</h2>
+          <span class="card-eyebrow" data-i18n="mcp.wf8.eyebrow">Workflow 8</span>
+          <h2 data-i18n="mcp.wf8.title">8. Update Event</h2>
           <p class="help-text">Modify an existing event via MCP <code>update_event</code> (requires <code>event:write</code> scope).</p>
           <form id="form-mcp-update-event" class="stack-form">
             <div class="form-row">
               <div class="field">
-                <label for="update-event-id">Event ID</label>
+                <label for="update-event-id" data-i18n="field.eventId">Event ID</label>
                 <input id="update-event-id" name="eventId" type="text" required placeholder="e.g. 128961">
               </div>
               <div class="field">
-                <label for="update-event-title">New Title (optional)</label>
+                <label for="update-event-title" data-i18n="field.newTitleOpt">New Title (optional)</label>
                 <input id="update-event-title" name="title" type="text" placeholder="Leave blank to keep">
               </div>
             </div>
             <div class="form-row">
               <div class="field">
-                <label for="update-event-status">Status (optional)</label>
+                <label for="update-event-status" data-i18n="field.statusOpt">Status (optional)</label>
                 <input id="update-event-status" name="status" type="text" placeholder="Draft or Published">
               </div>
               <div class="field">
-                <label for="update-event-type">Event Type (optional)</label>
+                <label for="update-event-type" data-i18n="field.eventTypeOpt">Event Type (optional)</label>
                 <input id="update-event-type" name="eventType" type="text" placeholder="Workshop">
               </div>
             </div>
             <div class="form-row">
               <div class="field">
-                <label for="update-event-start">Start Date ISO (optional)</label>
+                <label for="update-event-start" data-i18n="field.startIso">Start Date ISO (optional)</label>
                 <input id="update-event-start" name="startDate" type="text" placeholder="2026-11-10T18:00:00Z">
               </div>
               <div class="field">
-                <label for="update-event-end">End Date ISO (optional)</label>
+                <label for="update-event-end" data-i18n="field.endIso">End Date ISO (optional)</label>
                 <input id="update-event-end" name="endDate" type="text" placeholder="2026-11-10T20:00:00Z">
               </div>
             </div>
             <div class="form-row">
               <div class="field field-checkbox">
                 <input id="update-event-virtual" name="isVirtual" type="checkbox">
-                <label for="update-event-virtual">Mark as virtual</label>
+                <label for="update-event-virtual" data-i18n="field.markVirtual">Mark as virtual</label>
               </div>
               <div class="field field-checkbox">
                 <input id="update-event-cohosting" name="allowsCohosting" type="checkbox">
-                <label for="update-event-cohosting">Allow co-hosting</label>
+                <label for="update-event-cohosting" data-i18n="field.allowCohosting">Allow co-hosting</label>
               </div>
             </div>
             <div class="field">
-              <label for="update-event-desc">Description (optional)</label>
+              <label for="update-event-desc" data-i18n="field.descriptionOpt">Description (optional)</label>
               <textarea id="update-event-desc" name="description" rows="2"></textarea>
             </div>
-            <button type="submit" class="btn btn-primary">Update Event</button>
+            <button type="submit" class="btn btn-primary" data-i18n="mcp.wf8.btn">Update Event</button>
           </form>
         </section>
 
         <section class="card">
-          <span class="card-eyebrow">Workflows 9 &amp; 10</span>
-          <h2>9. Recordings &amp; 10. Analytics Dashboards</h2>
+          <span class="card-eyebrow" data-i18n="mcp.wf9.eyebrow">Workflows 9 &amp; 10</span>
+          <h2 data-i18n="mcp.wf9.title">9. Recordings &amp; 10. Analytics Dashboards</h2>
           <form id="form-mcp-recordings" class="inline-form">
             <div class="field">
-              <label for="recordings-event-id">Event ID (virtual recordings)</label>
+              <label for="recordings-event-id" data-i18n="field.recordingsEventId">Event ID (virtual recordings)</label>
               <input id="recordings-event-id" name="eventId" type="text" required placeholder="e.g. 128961">
             </div>
-            <button type="submit" class="btn btn-primary">Load Recordings</button>
+            <button type="submit" class="btn btn-primary" data-i18n="mcp.wf9.btnRecordings">Load Recordings</button>
           </form>
 
           <hr class="divider">
@@ -626,54 +650,54 @@
           <form id="form-mcp-analytics-dashboard" class="stack-form">
             <div class="form-row">
               <div class="field">
-                <label for="analytics-dashboard-slug">Dashboard Slug or ID (blank to list all)</label>
+                <label for="analytics-dashboard-slug" data-i18n="field.dashboardSlug">Dashboard Slug or ID (blank to list all)</label>
                 <input id="analytics-dashboard-slug" name="dashboard" type="text" placeholder="e.g. event-overview">
               </div>
               <div class="field">
-                <label for="analytics-chapter-id">Chapter ID (optional)</label>
+                <label for="analytics-chapter-id" data-i18n="field.chapterIdOpt">Chapter ID (optional)</label>
                 <input id="analytics-chapter-id" name="chapterId" type="text" placeholder="e.g. 954">
               </div>
             </div>
             <div class="form-actions">
-              <button type="button" id="btn-list-analytics-dashboards" class="btn btn-secondary">List Dashboards</button>
-              <button type="submit" class="btn btn-primary">Fetch Dashboard Rows</button>
+              <button type="button" id="btn-list-analytics-dashboards" class="btn btn-secondary" data-i18n="mcp.wf10.btnList">List Dashboards</button>
+              <button type="submit" class="btn btn-primary" data-i18n="mcp.wf10.btnFetch">Fetch Dashboard Rows</button>
             </div>
           </form>
 
           <hr class="divider">
 
           <div class="form-actions">
-            <button type="button" id="btn-mcp-moderation-counts" class="btn btn-secondary">Get Moderation Counts</button>
-            <button type="button" id="btn-mcp-my-chapters" class="btn btn-secondary">Get My Chapters</button>
+            <button type="button" id="btn-mcp-moderation-counts" class="btn btn-secondary" data-i18n="mcp.wf.btnModCounts">Get Moderation Counts</button>
+            <button type="button" id="btn-mcp-my-chapters" class="btn btn-secondary" data-i18n="mcp.wf.btnMyChapters">Get My Chapters</button>
           </div>
         </section>
       </div>
 
       <section class="card card-org-rest">
-        <span class="card-eyebrow">Authenticated Organizer REST API</span>
-        <h2>Organizer REST: Cohosting, Tickets &amp; Discounts</h2>
+        <span class="card-eyebrow" data-i18n="mcp.orgRest.eyebrow">Authenticated Organizer REST API</span>
+        <h2 data-i18n="mcp.orgRest.title">Organizer REST: Cohosting, Tickets &amp; Discounts</h2>
         <p class="help-text">Uses <code>/api/organizer/*</code> with your Bevy OAuth token or RAM-only <code>sessionid</code> cookie (separate from unauthenticated read-only Public Explorer routes).</p>
         <form id="form-org-rest" class="stack-form">
           <div class="form-row">
             <div class="field">
-              <label for="org-event-id">Event ID</label>
+              <label for="org-event-id" data-i18n="field.eventId">Event ID</label>
               <input id="org-event-id" name="eventId" type="text" required placeholder="e.g. 128961">
             </div>
             <div class="field">
-              <label for="org-cohost-chapter-ids">Chapter IDs to Add as Co-hosts (comma-separated)</label>
+              <label for="org-cohost-chapter-ids" data-i18n="field.cohostIds">Chapter IDs to Add as Co-hosts (comma-separated)</label>
               <input id="org-cohost-chapter-ids" name="chapterIds" type="text" placeholder="e.g. 102, 205">
             </div>
           </div>
           <div class="form-actions">
-            <button type="button" id="btn-org-tickets" class="btn btn-secondary">Load Tickets</button>
-            <button type="button" id="btn-org-discounts" class="btn btn-secondary">Load Discounts</button>
-            <button type="button" id="btn-org-cohost-candidates" class="btn btn-secondary">Load Co-host Candidates</button>
+            <button type="button" id="btn-org-tickets" class="btn btn-secondary" data-i18n="mcp.orgRest.btnTickets">Load Tickets</button>
+            <button type="button" id="btn-org-discounts" class="btn btn-secondary" data-i18n="mcp.orgRest.btnDiscounts">Load Discounts</button>
+            <button type="button" id="btn-org-cohost-candidates" class="btn btn-secondary" data-i18n="mcp.orgRest.btnCandidates">Load Co-host Candidates</button>
           </div>
           <div class="form-actions">
-            <button type="button" id="btn-org-enable-cohosting" class="btn btn-secondary">Enable Co-hosting</button>
-            <button type="button" id="btn-org-disable-cohosting" class="btn btn-secondary">Disable Co-hosting</button>
-            <button type="button" id="btn-org-add-cohosts" class="btn btn-primary">Add Selected Co-hosts</button>
-            <button type="button" id="btn-org-add-all-cohosts" class="btn btn-danger">Add All Chapters as Co-hosts</button>
+            <button type="button" id="btn-org-enable-cohosting" class="btn btn-secondary" data-i18n="mcp.orgRest.btnEnableCohost">Enable Co-hosting</button>
+            <button type="button" id="btn-org-disable-cohosting" class="btn btn-secondary" data-i18n="mcp.orgRest.btnDisableCohost">Disable Co-hosting</button>
+            <button type="button" id="btn-org-add-cohosts" class="btn btn-primary" data-i18n="mcp.orgRest.btnAddSelected">Add Selected Co-hosts</button>
+            <button type="button" id="btn-org-add-all-cohosts" class="btn btn-danger" data-i18n="mcp.orgRest.btnAddAll">Add All Chapters as Co-hosts</button>
           </div>
         </form>
       </section>
@@ -688,81 +712,81 @@
       hidden
     >
       <section class="card">
-        <span class="card-eyebrow">Analytics &amp; Exports</span>
-        <h2>Generate Event or Chapter Report</h2>
-        <p class="help-text">Combines public event/chapter/speaker/agenda/co-host data with optional MCP attendance, moderation, and transcript insights.</p>
+        <span class="card-eyebrow" data-i18n="reports.eyebrow">Analytics &amp; Exports</span>
+        <h2 data-i18n="reports.title">Generate Event or Chapter Report</h2>
+        <p class="help-text" data-i18n="reports.help">Combines public event/chapter/speaker/agenda/co-host data with optional MCP attendance, moderation, and transcript insights.</p>
         <form id="form-reports" class="stack-form">
           <div class="form-row">
             <div class="field">
-              <label for="report-scope">Report Scope</label>
+              <label for="report-scope" data-i18n="reports.scope">Report Scope</label>
               <select id="report-scope" name="scope">
-                <option value="event">Single Event Report</option>
-                <option value="chapter">Chapter Rollup Report</option>
+                <option value="event" data-i18n="reports.scope.event">Single Event Report</option>
+                <option value="chapter" data-i18n="reports.scope.chapter">Chapter Rollup Report</option>
               </select>
             </div>
             <div class="field">
-              <label id="report-target-label" for="report-target">Selected Event ID</label>
-              <input id="report-target" name="target" type="text" required placeholder="Search below or enter Event ID (e.g. 128961)">
+              <label id="report-target-label" for="report-target" data-i18n="reports.target.event">Selected Event ID</label>
+              <input id="report-target" name="target" type="text" required placeholder="Search below or enter Event ID (e.g. 128961)" data-i18n-placeholder="reports.target.event.ph">
             </div>
             <div class="field">
-              <label for="report-format">Format</label>
+              <label for="report-format" data-i18n="reports.format">Format</label>
               <select id="report-format" name="format">
-                <option value="json">JSON (Interactive Summary)</option>
-                <option value="markdown">Markdown (.md)</option>
-                <option value="csv">CSV (.csv)</option>
-                <option value="html">Standalone HTML (.html)</option>
+                <option value="json" data-i18n="reports.format.json">JSON (Interactive Summary)</option>
+                <option value="markdown" data-i18n="reports.format.markdown">Markdown (.md)</option>
+                <option value="csv" data-i18n="reports.format.csv">CSV (.csv)</option>
+                <option value="html" data-i18n="reports.format.html">Standalone HTML (.html)</option>
               </select>
             </div>
           </div>
           <div id="report-selected-event-bar" class="selected-event-bar" hidden>
             <p id="report-selected-event-info" class="help-text" hidden></p>
-            <button type="button" id="btn-report-clear-selection" class="btn btn-secondary btn-small" hidden>Clear Selection</button>
+            <button type="button" id="btn-report-clear-selection" class="btn btn-secondary btn-small" data-i18n="reports.clearSelection" hidden>Clear Selection</button>
           </div>
           <div id="report-event-finder" class="subpanel">
-            <h3>Find &amp; Select Event</h3>
-            <p class="help-text">Search events and click Select before generating a Single Event Report.</p>
+            <h3 data-i18n="reports.finder.title">Find &amp; Select Event</h3>
+            <p class="help-text" data-i18n="reports.finder.help">Search events and click Select before generating a Single Event Report.</p>
             <div class="form-row">
               <div class="field">
-                <label for="report-event-search-query">Keyword (optional)</label>
-                <input id="report-event-search-query" type="search" enterkeyhint="search" placeholder="e.g. DevFest or Flutter">
+                <label for="report-event-search-query" data-i18n="reports.finder.keyword">Keyword (optional)</label>
+                <input id="report-event-search-query" type="search" enterkeyhint="search" placeholder="e.g. DevFest or Flutter" data-i18n-placeholder="reports.finder.keyword.ph">
               </div>
               <div class="field">
-                <label for="report-event-search-chapter">Chapter ID or Slug (optional)</label>
-                <input id="report-event-search-chapter" type="text" placeholder="Auto-filled from active chapter">
+                <label for="report-event-search-chapter" data-i18n="reports.finder.chapter">Chapter ID or Slug (optional)</label>
+                <input id="report-event-search-chapter" type="text" placeholder="Auto-filled from active chapter" data-i18n-placeholder="reports.finder.chapter.ph">
               </div>
               <div class="field">
-                <label for="report-event-search-status">Status (optional)</label>
+                <label for="report-event-search-status" data-i18n="reports.finder.status">Status (optional)</label>
                 <select id="report-event-search-status">
-                  <option value="">All statuses</option>
-                  <option value="Published">Published</option>
-                  <option value="Draft">Draft</option>
-                  <option value="Completed">Completed</option>
+                  <option value="" data-i18n="reports.finder.statusAll">All statuses</option>
+                  <option value="Published" data-i18n="reports.finder.statusPublished">Published</option>
+                  <option value="Draft" data-i18n="reports.finder.statusDraft">Draft</option>
+                  <option value="Completed" data-i18n="reports.finder.statusCompleted">Completed</option>
                 </select>
               </div>
             </div>
             <div class="form-actions">
-              <button type="button" id="btn-report-event-search" class="btn btn-secondary">Search Events</button>
+              <button type="button" id="btn-report-event-search" class="btn btn-secondary" data-i18n="reports.finder.btnSearch">Search Events</button>
             </div>
             <div id="report-event-search-results" class="output-area finder-results"></div>
           </div>
           <div class="form-row">
             <div class="field field-checkbox">
               <input id="report-include-mcp" name="includeMcp" type="checkbox">
-              <label for="report-include-mcp">Include authenticated Community Assistant MCP metrics</label>
+              <label for="report-include-mcp" data-i18n="reports.includeMcp">Include authenticated Community Assistant MCP metrics</label>
             </div>
           </div>
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary">Generate Report</button>
-            <button type="button" id="btn-download-report" class="btn btn-secondary">Download Export</button>
+            <button type="submit" class="btn btn-primary" data-i18n="reports.btnGenerate">Generate Report</button>
+            <button type="button" id="btn-download-report" class="btn btn-secondary" data-i18n="reports.btnDownload">Download Export</button>
           </div>
         </form>
       </section>
 
       <section class="card">
-        <span class="card-eyebrow">Report View</span>
-        <h2>Report Output</h2>
+        <span class="card-eyebrow" data-i18n="reports.output.eyebrow">Report View</span>
+        <h2 data-i18n="reports.output.title">Report Output</h2>
         <div id="report-output" class="output-area">
-          <p class="muted">Generate a report to view metrics, highlights, warnings, and export text.</p>
+          <p class="muted" data-i18n="reports.output.empty">Generate a report to view metrics, highlights, warnings, and export text.</p>
         </div>
       </section>
     </section>
@@ -776,95 +800,95 @@
       hidden
     >
       <section class="card">
-        <span class="card-eyebrow">Runtime Settings</span>
-        <h2>Ad-hoc Runtime Configuration</h2>
-        <p class="help-text">Set or switch the target Bevy community URL, MCP endpoint, and OAuth client settings without restarting the server. Changes apply immediately in memory for this server session.</p>
+        <span class="card-eyebrow" data-i18n="auth.config.eyebrow">Runtime Settings</span>
+        <h2 data-i18n="auth.config.title">Ad-hoc Runtime Configuration</h2>
+        <p class="help-text" data-i18n="auth.config.help">Set or switch the target Bevy community URL, MCP endpoint, and OAuth client settings without restarting the server. Changes apply immediately in memory for this server session.</p>
         <form id="form-adhoc-config" class="stack-form">
           <div class="form-row">
             <div class="field">
-              <label for="cfg-community-url">Community URL</label>
+              <label for="cfg-community-url" data-i18n="auth.cfg.communityUrl">Community URL</label>
               <input id="cfg-community-url" name="communityUrl" type="url" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="https://gdg.community.dev">
             </div>
             <div class="field">
-              <label for="cfg-mcp-endpoint">MCP Endpoint (optional)</label>
-              <input id="cfg-mcp-endpoint" name="mcpEndpoint" type="url" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="Auto-discovered from /agent-setup/prompt.md">
+              <label for="cfg-mcp-endpoint" data-i18n="auth.cfg.mcpEndpoint">MCP Endpoint (optional)</label>
+              <input id="cfg-mcp-endpoint" name="mcpEndpoint" type="url" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="Auto-discovered from /agent-setup/prompt.md" data-i18n-placeholder="auth.cfg.mcpEndpoint.ph">
             </div>
           </div>
           <div class="form-row">
             <div class="field">
-              <label for="cfg-oauth-client-id">OAuth Client ID (optional)</label>
-              <input id="cfg-oauth-client-id" name="oauthClientId" type="text" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="Leave blank for Dynamic Client Registration">
+              <label for="cfg-oauth-client-id" data-i18n="auth.cfg.clientId">OAuth Client ID (optional)</label>
+              <input id="cfg-oauth-client-id" name="oauthClientId" type="text" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="Leave blank for Dynamic Client Registration" data-i18n-placeholder="gate.options.clientId.ph">
             </div>
             <div class="field">
-              <label for="cfg-oauth-scopes">OAuth Scopes (optional)</label>
-              <input id="cfg-oauth-scopes" name="oauthScopes" type="text" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="Space-separated, or blank for server defaults">
+              <label for="cfg-oauth-scopes" data-i18n="auth.cfg.scopes">OAuth Scopes (optional)</label>
+              <input id="cfg-oauth-scopes" name="oauthScopes" type="text" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="Space-separated, or blank for server defaults" data-i18n-placeholder="auth.cfg.scopes.ph">
             </div>
             <div class="field">
-              <label for="cfg-default-chapter">Active Chapter ID or Slug (session, optional)</label>
-              <input id="cfg-default-chapter" name="defaultChapter" type="text" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="e.g. gdg-montreal or 954">
+              <label for="cfg-default-chapter" data-i18n="auth.cfg.defaultChapter">Active Chapter ID or Slug (session, optional)</label>
+              <input id="cfg-default-chapter" name="defaultChapter" type="text" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="e.g. gdg-montreal or 954" data-i18n-placeholder="gate.chapter.ph">
             </div>
           </div>
           <div class="form-row">
             <div class="field">
               <label for="cfg-organizer-session">Organizer Session Cookie <code>sessionid</code> (optional, server RAM only)</label>
-              <input id="cfg-organizer-session" name="organizerSessionId" type="password" autocomplete="off" spellcheck="false" placeholder="Optional Bevy sessionid cookie (never saved to browser storage or disk)">
+              <input id="cfg-organizer-session" name="organizerSessionId" type="password" autocomplete="off" spellcheck="false" placeholder="Optional Bevy sessionid cookie (never saved to browser storage or disk)" data-i18n-placeholder="auth.cfg.session.ph">
               <p id="cfg-session-hint" class="help-text">Optional Bevy <code>sessionid</code> cookie stored in server RAM only (never saved to browser storage or disk).</p>
             </div>
           </div>
           <details class="advanced-settings">
-            <summary>Advanced Connection Settings</summary>
+            <summary data-i18n="auth.cfg.advanced.summary">Advanced Connection Settings</summary>
             <div class="stack-form advanced-settings-body">
               <div class="form-row">
                 <div class="field">
-                  <label for="cfg-agent-setup-url">Agent Setup URL (optional)</label>
+                  <label for="cfg-agent-setup-url" data-i18n="auth.cfg.agentSetupUrl">Agent Setup URL (optional)</label>
                   <input id="cfg-agent-setup-url" name="agentSetupUrl" type="url" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="<communityUrl>/agent-setup/prompt.md">
                 </div>
                 <div class="field">
-                  <label for="cfg-oauth-redirect-uri">OAuth Redirect URI (optional)</label>
-                  <input id="cfg-oauth-redirect-uri" name="oauthRedirectUri" type="url" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="Auto callback URI">
+                  <label for="cfg-oauth-redirect-uri" data-i18n="auth.cfg.redirectUri">OAuth Redirect URI (optional)</label>
+                  <input id="cfg-oauth-redirect-uri" name="oauthRedirectUri" type="url" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="Auto callback URI" data-i18n-placeholder="auth.cfg.redirectUri.ph">
                 </div>
               </div>
               <div class="form-row">
                 <div class="field">
-                  <label for="cfg-timeout-ms">Request Timeout (ms)</label>
+                  <label for="cfg-timeout-ms" data-i18n="auth.cfg.timeoutMs">Request Timeout (ms)</label>
                   <input id="cfg-timeout-ms" name="requestTimeoutMs" type="number" min="1000" max="120000" placeholder="15000">
                 </div>
                 <div class="field">
-                  <label for="cfg-max-pages">Public API Max Pages</label>
+                  <label for="cfg-max-pages" data-i18n="auth.cfg.maxPages">Public API Max Pages</label>
                   <input id="cfg-max-pages" name="publicMaxPages" type="number" min="1" max="500" placeholder="50">
                 </div>
                 <div class="field field-checkbox">
                   <input id="cfg-allow-insecure-http" name="allowInsecureHttp" type="checkbox">
-                  <label for="cfg-allow-insecure-http">Allow insecure HTTP (local testing)</label>
+                  <label for="cfg-allow-insecure-http" data-i18n="auth.cfg.allowInsecureHttp">Allow insecure HTTP (local testing)</label>
                 </div>
               </div>
             </div>
           </details>
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary">Apply Configuration</button>
-            <button type="button" id="btn-cfg-clear-session" class="btn btn-secondary">Clear Session Cookie</button>
-            <button type="button" id="btn-cfg-reset" class="btn btn-secondary">Reset to Startup Defaults</button>
+            <button type="submit" class="btn btn-primary" data-i18n="auth.cfg.btnApply">Apply Configuration</button>
+            <button type="button" id="btn-cfg-clear-session" class="btn btn-secondary" data-i18n="auth.cfg.btnClearSession">Clear Session Cookie</button>
+            <button type="button" id="btn-cfg-reset" class="btn btn-secondary" data-i18n="auth.cfg.btnReset">Reset to Startup Defaults</button>
           </div>
         </form>
       </section>
 
       <div class="grid-two">
         <section class="card">
-          <span class="card-eyebrow">Authentication</span>
-          <h2>Community Assistant OAuth 2.1</h2>
-          <p class="help-text">Sign in with your Bevy organizer account. Tokens remain server-side and are never stored in browser storage.</p>
+          <span class="card-eyebrow" data-i18n="auth.oauth.eyebrow">Authentication</span>
+          <h2 data-i18n="auth.oauth.title">Community Assistant OAuth 2.1</h2>
+          <p class="help-text" data-i18n="auth.oauth.help">Sign in with your Bevy organizer account. Tokens remain server-side and are never stored in browser storage.</p>
           <div id="auth-status-summary" class="output-area"></div>
           <div class="form-actions">
-            <button type="button" id="btn-auth-login" class="btn btn-primary">Start OAuth Sign-In</button>
-            <button type="button" id="btn-auth-logout" class="btn btn-secondary">Sign Out</button>
-            <button type="button" id="btn-auth-refresh" class="btn btn-secondary">Refresh Status</button>
+            <button type="button" id="btn-auth-login" class="btn btn-primary" data-i18n="auth.oauth.btnLogin">Start OAuth Sign-In</button>
+            <button type="button" id="btn-auth-logout" class="btn btn-secondary" data-i18n="auth.oauth.btnLogout">Sign Out</button>
+            <button type="button" id="btn-auth-refresh" class="btn btn-secondary" data-i18n="auth.oauth.btnRefresh">Refresh Status</button>
           </div>
         </section>
 
         <section class="card">
-          <span class="card-eyebrow">Sanitized View</span>
-          <h2>Active Sanitized Configuration</h2>
-          <p class="help-text">Sensitive credentials and tokens are excluded from configuration responses.</p>
+          <span class="card-eyebrow" data-i18n="auth.sanitized.eyebrow">Sanitized View</span>
+          <h2 data-i18n="auth.sanitized.title">Active Sanitized Configuration</h2>
+          <p class="help-text" data-i18n="auth.sanitized.help">Sensitive credentials and tokens are excluded from configuration responses.</p>
           <div id="config-summary" class="output-area"></div>
         </section>
       </div>
@@ -873,29 +897,29 @@
 
   <dialog id="detail-dialog" closedby="any" aria-labelledby="detail-dialog-title">
     <div class="dialog-header">
-      <h2 id="detail-dialog-title">Details</h2>
-      <button type="button" id="btn-dialog-close" class="btn btn-secondary" autofocus aria-label="Close details dialog">Close</button>
+      <h2 id="detail-dialog-title" data-i18n="dialog.detail.title">Details</h2>
+      <button type="button" id="btn-dialog-close" class="btn btn-secondary" autofocus aria-label="Close details dialog" data-i18n="dialog.close" data-i18n-aria-label="dialog.detail.closeAria">Close</button>
     </div>
     <div id="detail-dialog-body" class="dialog-body"></div>
   </dialog>
 
   <dialog id="chapter-picker-dialog" closedby="any" aria-labelledby="chapter-picker-title">
     <div class="dialog-header">
-      <h2 id="chapter-picker-title">Switch Active Session Chapter</h2>
-      <button type="button" id="btn-chapter-picker-close" class="btn btn-secondary" autofocus aria-label="Close chapter picker dialog">Close</button>
+      <h2 id="chapter-picker-title" data-i18n="dialog.chapter.title">Switch Active Session Chapter</h2>
+      <button type="button" id="btn-chapter-picker-close" class="btn btn-secondary" autofocus aria-label="Close chapter picker dialog" data-i18n="dialog.close" data-i18n-aria-label="dialog.chapter.closeAria">Close</button>
     </div>
     <div class="dialog-body">
-      <p class="help-text">Set a chapter slug or numeric ID for this browser session (automatically synced across Public Explorer, Event Reports, and MCP forms).</p>
+      <p class="help-text" data-i18n="dialog.chapter.help">Set a chapter slug or numeric ID for this browser session (automatically synced across Public Explorer, Event Reports, and MCP forms).</p>
       <form id="form-chapter-picker" class="stack-form">
         <div class="field">
-          <label for="chapter-picker-input">Chapter Slug or ID</label>
-          <input id="chapter-picker-input" type="search" enterkeyhint="search" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="e.g. gdg-montreal or 954">
+          <label for="chapter-picker-input" data-i18n="dialog.chapter.label">Chapter Slug or ID</label>
+          <input id="chapter-picker-input" type="search" enterkeyhint="search" spellcheck="false" autocorrect="off" autocapitalize="none" placeholder="e.g. gdg-montreal or 954" data-i18n-placeholder="gate.chapter.ph">
         </div>
         <div class="form-actions">
-          <button type="submit" class="btn btn-primary">Set Active Chapter</button>
-          <button type="button" id="btn-chapter-picker-search" class="btn btn-secondary">Search Chapters</button>
-          <button type="button" id="btn-chapter-picker-clear" class="btn btn-secondary">Clear Chapter</button>
-          <button type="button" id="btn-chapter-picker-config" class="btn btn-secondary">Connection Settings</button>
+          <button type="submit" class="btn btn-primary" data-i18n="dialog.chapter.btnSet">Set Active Chapter</button>
+          <button type="button" id="btn-chapter-picker-search" class="btn btn-secondary" data-i18n="dialog.chapter.btnSearch">Search Chapters</button>
+          <button type="button" id="btn-chapter-picker-clear" class="btn btn-secondary" data-i18n="dialog.chapter.btnClear">Clear Chapter</button>
+          <button type="button" id="btn-chapter-picker-config" class="btn btn-secondary" data-i18n="dialog.chapter.btnConfig">Connection Settings</button>
         </div>
       </form>
       <div id="chapter-picker-results" class="output-area finder-results"></div>
@@ -904,8 +928,8 @@
 
   <dialog id="mcp-tool-runner-dialog" closedby="any" aria-labelledby="mcp-tool-runner-title">
     <div class="dialog-header">
-      <h2 id="mcp-tool-runner-title">Run MCP Tool</h2>
-      <button type="button" id="btn-tool-runner-close" class="btn btn-secondary" autofocus aria-label="Close tool runner dialog">Close</button>
+      <h2 id="mcp-tool-runner-title" data-i18n="dialog.tool.title">Run MCP Tool</h2>
+      <button type="button" id="btn-tool-runner-close" class="btn btn-secondary" autofocus aria-label="Close tool runner dialog" data-i18n="dialog.close" data-i18n-aria-label="dialog.tool.closeAria">Close</button>
     </div>
     <div class="dialog-body">
       <p id="mcp-tool-runner-desc" class="help-text"></p>
@@ -914,16 +938,16 @@
       <form id="form-mcp-tool-runner" class="stack-form">
         <div id="mcp-tool-runner-fields" class="stack-form"></div>
         <details class="advanced-settings">
-          <summary>Raw JSON Arguments Override (optional)</summary>
+          <summary data-i18n="dialog.tool.rawSummary">Raw JSON Arguments Override (optional)</summary>
           <div class="field advanced-settings-body">
-            <label for="mcp-tool-runner-raw-json">JSON Object Payload</label>
+            <label for="mcp-tool-runner-raw-json" data-i18n="dialog.tool.rawLabel">JSON Object Payload</label>
             <textarea id="mcp-tool-runner-raw-json" rows="5" spellcheck="false" placeholder="{}"></textarea>
-            <p class="help-text">When non-empty, this JSON object replaces the generated form fields above.</p>
+            <p class="help-text" data-i18n="dialog.tool.rawHelp">When non-empty, this JSON object replaces the generated form fields above.</p>
           </div>
         </details>
         <div class="form-actions">
-          <button type="submit" id="btn-tool-runner-submit" class="btn btn-primary">Execute Tool</button>
-          <button type="button" id="btn-tool-runner-cancel" class="btn btn-secondary">Cancel</button>
+          <button type="submit" id="btn-tool-runner-submit" class="btn btn-primary" data-i18n="dialog.tool.btnExecute">Execute Tool</button>
+          <button type="button" id="btn-tool-runner-cancel" class="btn btn-secondary" data-i18n="dialog.cancel">Cancel</button>
         </div>
       </form>
     </div>
@@ -931,14 +955,14 @@
 
   <dialog id="confirm-action-dialog" closedby="any" aria-labelledby="confirm-action-title">
     <div class="dialog-header">
-      <h2 id="confirm-action-title">Confirm Action</h2>
-      <button type="button" id="btn-confirm-close" class="btn btn-secondary" aria-label="Cancel and close confirmation dialog">Close</button>
+      <h2 id="confirm-action-title" data-i18n="dialog.confirm.title">Confirm Action</h2>
+      <button type="button" id="btn-confirm-close" class="btn btn-secondary" aria-label="Cancel and close confirmation dialog" data-i18n="dialog.close" data-i18n-aria-label="dialog.confirm.closeAria">Close</button>
     </div>
     <div class="dialog-body">
       <p id="confirm-action-message" class="confirm-dialog-message"></p>
       <div class="form-actions">
-        <button type="button" id="btn-confirm-cancel" class="btn btn-secondary" autofocus>Cancel</button>
-        <button type="button" id="btn-confirm-accept" class="btn btn-primary">Confirm</button>
+        <button type="button" id="btn-confirm-cancel" class="btn btn-secondary" autofocus data-i18n="dialog.cancel">Cancel</button>
+        <button type="button" id="btn-confirm-accept" class="btn btn-primary" data-i18n="dialog.confirm">Confirm</button>
       </div>
     </div>
   </dialog>

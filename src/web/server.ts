@@ -815,6 +815,7 @@ export function createWebServer(
         ['/modules/dom.js', 'modules/dom.js'],
         ['/modules/svg-charts.js', 'modules/svg-charts.js'],
         ['/modules/mcp-catalog.js', 'modules/mcp-catalog.js'],
+        ['/modules/i18n.js', 'modules/i18n.js'],
       ]);
       const moduleRelPath = allowedModules.get(pathname);
       if (method === 'GET' && moduleRelPath) {

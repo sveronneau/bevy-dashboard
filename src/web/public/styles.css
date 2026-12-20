@@ -1,5 +1,51 @@
 :root {
   color-scheme: light dark;
+  --g-blue: #8ab4f8;
+  --g-blue-soft: rgba(138, 180, 248, 0.16);
+  --g-blue-hover: #aecbfa;
+  --g-red: #f28b82;
+  --g-yellow: #fdd663;
+  --g-green: #81c995;
+  --g-purple: #c58af9;
+
+  --bg: #131314;
+  --surface: #1e1f20;
+  --surface-alt: #282a2c;
+  --surface-header: rgba(30, 31, 32, 0.9);
+  --text: #e8eaed;
+  --text-muted: #9aa0a6;
+  --border: #3c4043;
+  --border-strong: #8e918f;
+
+  --accent: #8ab4f8;
+  --accent-hover: #aecbfa;
+  --accent-contrast: #062e6f;
+  --tonal-bg: rgba(138, 180, 248, 0.18);
+  --tonal-text: #d2e3fc;
+
+  --ok-bg: rgba(129, 201, 149, 0.14);
+  --ok-text: #a8dab5;
+  --ok-border: #81c995;
+  --warn-bg: rgba(253, 214, 99, 0.14);
+  --warn-text: #fde293;
+  --warn-border: #fdd663;
+  --err-bg: rgba(242, 139, 130, 0.14);
+  --err-text: #f6aea9;
+  --err-border: #f28b82;
+
+  --focus-ring: #aecbfa;
+  --radius: 1rem;
+  --radius-sm: 0.625rem;
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
   --g-blue: #1a73e8;
   --g-blue-soft: #e8f0fe;
   --g-blue-hover: #1557b0;
@@ -34,51 +80,8 @@
   --err-border: #d93025;
 
   --focus-ring: #1a73e8;
-  --radius: 1rem;
-  --radius-sm: 0.625rem;
   --shadow-sm: 0 1px 2px rgba(60, 64, 67, 0.08), 0 1px 3px 1px rgba(60, 64, 67, 0.04);
   --shadow-md: 0 4px 12px rgba(60, 64, 67, 0.1), 0 1px 3px rgba(60, 64, 67, 0.06);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --g-blue: #8ab4f8;
-    --g-blue-soft: rgba(138, 180, 248, 0.16);
-    --g-blue-hover: #aecbfa;
-    --g-red: #f28b82;
-    --g-yellow: #fdd663;
-    --g-green: #81c995;
-    --g-purple: #c58af9;
-
-    --bg: #131314;
-    --surface: #1e1f20;
-    --surface-alt: #282a2c;
-    --surface-header: rgba(30, 31, 32, 0.9);
-    --text: #e8eaed;
-    --text-muted: #9aa0a6;
-    --border: #3c4043;
-    --border-strong: #8e918f;
-
-    --accent: #8ab4f8;
-    --accent-hover: #aecbfa;
-    --accent-contrast: #062e6f;
-    --tonal-bg: rgba(138, 180, 248, 0.18);
-    --tonal-text: #d2e3fc;
-
-    --ok-bg: rgba(129, 201, 149, 0.14);
-    --ok-text: #a8dab5;
-    --ok-border: #81c995;
-    --warn-bg: rgba(253, 214, 99, 0.14);
-    --warn-text: #fde293;
-    --warn-border: #fdd663;
-    --err-bg: rgba(242, 139, 130, 0.14);
-    --err-text: #f6aea9;
-    --err-border: #f28b82;
-
-    --focus-ring: #aecbfa;
-    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
-    --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.45);
-  }
 }
 
 *,
@@ -201,7 +204,78 @@ body {
 .header-badges {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
+}
+
+.header-prefs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.3125rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-family: inherit;
+  line-height: 1.4;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.theme-toggle-btn:hover {
+  border-color: var(--accent);
+}
+
+.theme-icon {
+  flex: none;
+}
+
+:root[data-theme="dark"] .theme-icon-moon,
+:root[data-theme="light"] .theme-icon-sun {
+  display: none;
+}
+
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+
+.lang-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.lang-btn:hover {
+  color: var(--text);
+}
+
+.lang-btn[aria-pressed="true"] {
+  background: var(--tonal-bg);
+  color: var(--tonal-text);
 }
 
 .badge {
@@ -1657,6 +1731,8 @@ button.badge-pill[aria-pressed="true"] {
   .tablist,
   .report-tablist,
   .badge,
+  .theme-toggle-btn,
+  .lang-switch,
   .btn,
   dialog {
     border: 1px solid CanvasText;
@@ -1666,6 +1742,7 @@ button.badge-pill[aria-pressed="true"] {
   }
   .tab-button[aria-selected="true"],
   .report-tab-btn[aria-selected="true"],
+  .lang-btn[aria-pressed="true"],
   .step-pill.is-active,
   .step-pill.is-done,
   .btn-primary,
