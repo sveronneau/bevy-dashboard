@@ -104,14 +104,14 @@ Requires OAuth 2.1 authentication (`#badge-auth` connected):
 - **MCP Server Tools & Dynamic Tool Runner (`#btn-mcp-tools`)**: Calls `GET /api/mcp/tools`, displays granted OAuth scopes from `/api/health`, provides a live filter input, tags each tool with a scope/access badge (`Ready`, `Missing: <scope>`, or `Staff-Only`), and adds a **Run Tool** button opening `<dialog id="mcp-tool-runner-dialog" closedby="any">` with schema-driven form inputs (plus Raw JSON override) targeting `POST /api/mcp/tools/:toolName/call`. Write and destructive tools are gated through `<dialog id="confirm-action-dialog" closedby="any">`.
 - **Prominent Workflow Result Card (`#mcp-result-card`)**: Positioned directly below `MCP Server Tools` and auto-scrolled into view on completion (respecting `prefers-reduced-motion`). Renders structured DOM tables/KPIs/action buttons (quick links into Check-In, Transcripts/Recordings, Update Event/Organizer REST, Event Reports, and Moderation pre-fill) above a collapsible `<details class="raw-json-details">` Raw JSON Payload.
 - **Dedicated Workflow Cards** (each submits `POST /api/mcp/workflows/:workflow` or `GET /api/mcp/my-chapters`):
-  1. `1. Draft Chapter Event` (`#form-mcp-draft`) -> `draft-event` (includes `#draft-start-picker` `datetime-local` sync, **Fill Next Week (+7d)** helper, and ISO 8601 validation)
-  2. `2. Look Up Chapter Events` (`#form-mcp-lookup`) -> `lookup-events`
-  3. `3. Attendee Check-In & Attendance` (`#form-mcp-checkin` + `#btn-mcp-attendance-summary`) -> `checkin` (explicit mutual requirement cue + client-side validation requiring `attendeeId` or `registrationId` for check-in; Event ID only for summary)
-  4. `4. Moderation Queue` (`#form-mcp-moderation`) -> `moderation` (list queue or resolve with `approve` / `reject` / `flag`; enriched with `get_forum_moderation_counts` when available)
-  5. `5. Chapter Info` (`#form-mcp-chapter-info`) -> `chapter-info` (read-only when optional fields are blank; updates when any field is populated)
-  6. `6. Search & 7. Virtual Transcripts` (`#form-mcp-search` -> `search`, `#btn-list-transcripts` / `#form-mcp-transcripts` -> `transcripts`)
-  7. `8. Update Event` (`#form-mcp-update-event` -> `update-event`, confirmed via `#confirm-action-dialog`)
-  8. `9. Recordings & 10. Analytics Dashboards` (`#form-mcp-recordings` -> `recordings`, `#btn-list-analytics-dashboards` / `#form-mcp-analytics-dashboard` -> `analytics-dashboard`, plus **Get Moderation Counts** and **Get My Chapters** buttons)
+  1. `Draft Chapter Event` (`#form-mcp-draft`) -> `draft-event` (includes `#draft-start-picker` `datetime-local` sync, **Fill Next Week (+7d)** helper, and ISO 8601 validation)
+  2. `Look Up Chapter Events` (`#form-mcp-lookup`) -> `lookup-events`
+  3. `Attendee Check-In & Attendance` (`#form-mcp-checkin` + `#btn-mcp-attendance-summary`) -> `checkin` (explicit mutual requirement cue + client-side validation requiring `attendeeId` or `registrationId` for check-in; Event ID only for summary)
+  4. `Moderation Queue` (`#form-mcp-moderation`) -> `moderation` (list queue or resolve with `approve` / `reject` / `flag`; enriched with `get_forum_moderation_counts` when available)
+  5. `Chapter Info` (`#form-mcp-chapter-info`) -> `chapter-info` (read-only when optional fields are blank; updates when any field is populated)
+  6. `Search & Virtual Transcripts` (`#form-mcp-search` -> `search`, `#btn-list-transcripts` / `#form-mcp-transcripts` -> `transcripts`)
+  7. `Update Event` (`#form-mcp-update-event` -> `update-event`, confirmed via `#confirm-action-dialog`)
+  8. `Recordings & Analytics Dashboards` (`#form-mcp-recordings` -> `recordings`, `#btn-list-analytics-dashboards` / `#form-mcp-analytics-dashboard` -> `analytics-dashboard`, plus **Get Moderation Counts** and **Get My Chapters** buttons)
 - **Authenticated Organizer REST API Card (`#form-org-rest`, `.card-org-rest`)**: Clearly separated from read-only `/api/public/*` routes; calls `/api/organizer/events/:id/*` to load tickets, discounts, and eligible co-host chapters, toggle `allows_cohosting`, and add selected or all chapters as co-hosts (all mutations confirmed via `#confirm-action-dialog`).
 
 ### 4.3 Tab 3: Event Reports (`#tab-reports` / `#panel-reports`)
