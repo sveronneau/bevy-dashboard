@@ -25,6 +25,23 @@ export interface ComputeEventAnalyticsInput {
   generatedAt: string;
 }
 
+export function isPaidEventAnalytics(
+  ticketing: EventTicketingAnalytics | null | undefined,
+): boolean {
+  if (!ticketing) {
+    return false;
+  }
+  return (
+    ticketing.totalRevenue > 0 ||
+    ticketing.paidTicketsSold > 0 ||
+    ticketing.tiers.some((tier) => tier.price > 0) ||
+    Boolean(
+      ticketing.orders &&
+        (ticketing.orders.grossOrderRevenue > 0 || ticketing.orders.openAbandonedValue > 0),
+    )
+  );
+}
+
 const MS_PER_DAY = 86_400_000;
 
 function round2(value: number): number {
@@ -590,6 +607,11 @@ export function computeEventTicketingAndForecast(
     promoCodes: allPromoMetrics,
     orders: organizerData?.orders ?? null,
   };
+
+  // Free community events do not need revenue/ticket forecasting, What-If curves, or sales playbooks.
+  if (!isPaidEventAnalytics(ticketing)) {
+    return { ticketing, forecast: undefined };
+  }
 
   // --- Velocity & Forecasting ---
   const asOfMs = parseIsoDayUtcMs(generatedAt) ?? Date.now();

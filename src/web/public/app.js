@@ -108,6 +108,7 @@ let coldStartInitialized = false;
 let pendingOAuthRefreshAt = 0;
 let reportInstanceSeq = 0;
 let gateChaptersLoadedFor = null;
+let userToggledIncludeMcp = false;
 
 function readLocalPref(key, fallback) {
   try {
@@ -935,6 +936,10 @@ function renderHealthAndConfig(health, cfg) {
 
   if (mcpAuthCallout) {
     mcpAuthCallout.hidden = Boolean(health.authenticated);
+  }
+  const includeMcpEl = document.getElementById('report-include-mcp');
+  if (includeMcpEl && !userToggledIncludeMcp) {
+    includeMcpEl.checked = Boolean(health.authenticated);
   }
   if (cfgSessionHint) {
     cfgSessionHint.textContent = t(
@@ -3236,6 +3241,12 @@ if (btnOrgAddAllCohosts) {
 // Event & Chapter Reports
 const reportOutput = document.getElementById('report-output');
 const reportScopeSelect = document.getElementById('report-scope');
+const reportIncludeMcpCheckbox = document.getElementById('report-include-mcp');
+if (reportIncludeMcpCheckbox) {
+  reportIncludeMcpCheckbox.addEventListener('change', () => {
+    userToggledIncludeMcp = true;
+  });
+}
 const reportTargetLabel = document.getElementById('report-target-label');
 const reportTargetInput = document.getElementById('report-target');
 const reportEventFinder = document.getElementById('report-event-finder');
@@ -4138,14 +4149,236 @@ function buildProgramAndDetailsTabNodes(report, rawJsonText) {
   return nodes;
 }
 
+function isPaidEventReport(report) {
+  const t = report && report.ticketing;
+  if (!t) return false;
+  return Boolean(
+    t.totalRevenue > 0 ||
+      t.paidTicketsSold > 0 ||
+      (Array.isArray(t.tiers) && t.tiers.some((tier) => tier.price > 0)) ||
+      (t.orders && (t.orders.grossOrderRevenue > 0 || t.orders.openAbandonedValue > 0)),
+  );
+}
+
+function buildCommunityReadinessChecks(report) {
+  return [
+    {
+      label: 'Venue or virtual link',
+      ready: Boolean(
+        report.event.venueName ||
+          report.event.location ||
+          report.event.format === 'virtual' ||
+          report.event.format === 'hybrid',
+      ),
+      detail:
+        report.event.format === 'virtual'
+          ? 'Virtual format set'
+          : [report.event.venueName, report.event.location].filter(Boolean).join(' — ') || 'Add venue or mark virtual',
+    },
+    {
+      label: 'Confirmed speakers',
+      ready: report.speakers.totalCount > 0,
+      detail:
+        report.speakers.totalCount > 0
+          ? `${report.speakers.totalCount} speaker(s) (${report.speakers.withBioCount} with bio)`
+          : 'No speakers published yet',
+    },
+    {
+      label: 'Event agenda',
+      ready: report.agenda.totalSessions > 0,
+      detail:
+        report.agenda.totalSessions > 0
+          ? `${report.agenda.totalSessions} session(s), ${report.agenda.totalScheduledMinutes ?? 0} min scheduled`
+          : 'No agenda sessions published yet',
+    },
+    {
+      label: 'Co-hosting chapters',
+      ready: report.cohosting.cohostCount > 0,
+      detail:
+        report.cohosting.cohostCount > 0
+          ? `${report.cohosting.cohostCount} co-host chapter(s)`
+          : report.cohosting.allowsCohosting
+            ? 'Co-hosting enabled; no partners added yet'
+            : 'Single-chapter event',
+    },
+    {
+      label: 'Actual attendance / check-in',
+      ready: report.attendance.checkedInCount !== null,
+      detail:
+        report.attendance.checkedInCount !== null
+          ? `${report.attendance.checkedInCount} checked in (${report.attendance.checkInRatePct ?? 0}%)`
+          : 'Check "Include MCP metrics" after signing in for check-in data',
+    },
+    {
+      label: 'Transcript / recap',
+      ready: Boolean(report.engagement.transcriptAvailable || report.engagement.transcriptSummary),
+      detail: report.engagement.transcriptSummary
+        ? 'Transcript summary available'
+        : report.engagement.transcriptAvailable
+          ? 'Transcript listed (not summarized yet)'
+          : 'No transcript captured',
+    },
+  ];
+}
+
+function buildFreeAttendanceTabNodes(report) {
+  const nodes = [];
+  const t = report.ticketing;
+  const att = report.attendance;
+
+  nodes.push(createEl('h3', { text: 'Attendance & Capacity Breakdown' }));
+  const barGrid = createEl('div', { className: 'kpi-grid' });
+  if (att.capacityUtilizationPct !== null) {
+    const capCard = createEl('div', { className: 'kpi-card' });
+    capCard.appendChild(createEl('p', { className: 'kpi-label', text: 'Capacity Fill' }));
+    capCard.appendChild(createEl('p', { className: 'kpi-value', text: `${att.capacityUtilizationPct}%` }));
+    capCard.appendChild(createProgressBarSvgNode(att.capacityUtilizationPct, att.capacityUtilizationPct >= 85 ? 'warn' : 'ok'));
+    capCard.appendChild(createEl('p', { className: 'kpi-sub', text: `${att.registeredCount ?? 0} / ${att.capacity} seats` }));
+    barGrid.appendChild(capCard);
+  }
+  if (att.checkInRatePct !== null) {
+    const ciCard = createEl('div', { className: 'kpi-card' });
+    ciCard.appendChild(createEl('p', { className: 'kpi-label', text: 'Check-In Rate' }));
+    ciCard.appendChild(createEl('p', { className: 'kpi-value', text: `${att.checkInRatePct}%` }));
+    ciCard.appendChild(createProgressBarSvgNode(att.checkInRatePct, att.checkInRatePct >= 60 ? 'ok' : 'info'));
+    ciCard.appendChild(createEl('p', { className: 'kpi-sub', text: `${att.checkedInCount ?? 0} checked in, ${att.noShowCount ?? 0} no-show(s)` }));
+    barGrid.appendChild(ciCard);
+  }
+  if (barGrid.childNodes.length > 0) {
+    nodes.push(barGrid);
+  }
+
+  nodes.push(
+    createKeyValueTable([
+      ['Registered', att.registeredCount ?? 'N/A'],
+      ['Capacity', att.capacity ?? 'Unlimited / Not set'],
+      ['Checked In', att.checkedInCount ?? 'N/A (enable MCP for check-in data)'],
+      ['No-Shows', att.noShowCount ?? 'N/A'],
+      ['Attendance Source', att.source],
+      ['Co-host Registrations', report.cohosting.totalCohostRegistrations ?? 'N/A'],
+    ]),
+  );
+
+  if (t && Array.isArray(t.tiers) && t.tiers.length > 0) {
+    nodes.push(createEl('h3', { text: `RSVP / Registration Tiers (${t.tiers.length})` }));
+    nodes.push(
+      createTable(
+        ['Tier', 'Visibility', 'Registered', 'Capacity', 'Fill %', 'Status'],
+        t.tiers.map((tier) => [
+          tier.title,
+          createBadgePill(tier.visible ? 'Public' : 'Hidden', tier.visible ? 'ok' : 'neutral'),
+          tier.sold,
+          tier.capacity ?? 'Unlimited',
+          tier.fillRatePct !== null ? `${tier.fillRatePct}%` : 'N/A',
+          createBadgePill(tier.status, tier.status === 'sold-out' ? 'err' : tier.status === 'near-capacity' ? 'warn' : 'info'),
+        ]),
+        'Free event RSVP tiers table',
+      ),
+    );
+  }
+
+  if (report.cohosting.cohostedChapters.length > 0) {
+    nodes.push(createEl('h3', { text: `Reach by Co-hosting Chapter (${report.cohosting.cohostCount})` }));
+    nodes.push(
+      createTable(
+        ['Chapter ID', 'Chapter Title', 'Registrations'],
+        report.cohosting.cohostedChapters.map((c) => [c.chapterId, c.chapterTitle || c.chapterSlug, c.registrationCount ?? 'N/A']),
+        'Co-hosting chapter reach table',
+      ),
+    );
+  }
+
+  return nodes;
+}
+
+function buildFreeReadinessTabNodes(report) {
+  const nodes = [];
+  const checks = buildCommunityReadinessChecks(report);
+  const readyCount = checks.filter((c) => c.ready).length;
+
+  nodes.push(createEl('h3', { text: `Community Readiness Checklist (${readyCount}/${checks.length} ready)` }));
+  nodes.push(
+    createTable(
+      ['Check', 'Status', 'Details'],
+      checks.map((c) => [
+        c.label,
+        createBadgePill(c.ready ? 'Ready' : 'Missing', c.ready ? 'ok' : 'warn'),
+        c.detail,
+      ]),
+      'Community event readiness checklist',
+    ),
+  );
+
+  if (report.summary.highlights.length > 0) {
+    nodes.push(createEl('h3', { text: 'Highlights' }));
+    const ul = createEl('ul');
+    for (const h of report.summary.highlights) {
+      ul.appendChild(createEl('li', { text: h }));
+    }
+    nodes.push(ul);
+  }
+
+  if (report.speakers.items.length > 0) {
+    nodes.push(createEl('h3', { text: `Speakers (${report.speakers.totalCount})` }));
+    nodes.push(
+      createTable(
+        ['Name', 'Title', 'Company', 'Role'],
+        report.speakers.items.map((s) => [s.name, s.title, s.company, s.role]),
+      ),
+    );
+  }
+
+  if (report.agenda.items.length > 0) {
+    nodes.push(createEl('h3', { text: `Agenda (${report.agenda.totalSessions} sessions)` }));
+    nodes.push(
+      createTable(
+        ['Session', 'Start', 'End', 'Duration (min)', 'Stage', 'Speakers'],
+        report.agenda.items.map((a) => [
+          a.title,
+          a.startTime,
+          a.endTime,
+          a.durationMinutes,
+          a.stage,
+          Array.isArray(a.speakers) ? a.speakers.join(', ') : '',
+        ]),
+      ),
+    );
+  }
+
+  if (report.engagement.transcriptSummary || report.engagement.moderationPendingCount !== null) {
+    nodes.push(createEl('h3', { text: 'Engagement & Transcript' }));
+    nodes.push(
+      createEl('p', {
+        text: `Moderation pending: ${report.engagement.moderationPendingCount ?? 'N/A'} | Transcript available: ${report.engagement.transcriptAvailable ? 'Yes' : 'No'}`,
+      }),
+    );
+    if (report.engagement.transcriptSummary) {
+      nodes.push(createEl('p', { text: report.engagement.transcriptSummary }));
+    }
+    if (report.engagement.keyTakeaways.length > 0) {
+      const ul = createEl('ul');
+      for (const kt of report.engagement.keyTakeaways) {
+        ul.appendChild(createEl('li', { text: kt }));
+      }
+      nodes.push(ul);
+    }
+  }
+
+  return nodes;
+}
+
 function renderJsonEventReport(report, rawJsonText) {
   const nodes = [];
   const t = report.ticketing;
   const f = report.forecast;
+  const isPaid = isPaidEventReport(report);
 
   const headerBar = createEl('div', { className: 'report-header-bar' });
   headerBar.appendChild(createEl('h3', { text: `${report.event.title || 'Event'} (ID ${report.event.id})` }));
   const badges = createEl('div', { className: 'report-badges' });
+  badges.appendChild(
+    createBadgePill(isPaid ? 'Paid Event' : 'Free Community Event', isPaid ? 'info' : 'ok'),
+  );
   for (const src of report.metadata.sourcesUsed) {
     badges.appendChild(
       createBadgePill(
@@ -4154,7 +4387,7 @@ function renderJsonEventReport(report, rawJsonText) {
       ),
     );
   }
-  if (t) {
+  if (isPaid && t) {
     badges.appendChild(
       createBadgePill(
         t.includesHiddenTiers ? 'All Tiers (incl. Hidden)' : 'Visible Public Tiers Only',
@@ -4167,7 +4400,7 @@ function renderJsonEventReport(report, rawJsonText) {
 
   // Executive KPI Strip
   const grid = createEl('div', { className: 'kpi-grid' });
-  if (t) {
+  if (isPaid && t) {
     const expected = f?.scenarios?.find((s) => s.id === 'expected');
     grid.appendChild(
       createKpiCard(
@@ -4222,23 +4455,55 @@ function renderJsonEventReport(report, rawJsonText) {
       );
     }
   } else {
-    const basicCards = [
-      ['Format', report.event.format],
-      ['Registered', report.attendance.registeredCount ?? 'N/A'],
-      ['Checked In', report.attendance.checkedInCount ?? 'N/A'],
-      ['Check-in Rate', report.attendance.checkInRatePct !== null ? `${report.attendance.checkInRatePct}%` : 'N/A'],
-      ['Speakers', report.speakers.totalCount],
-      ['Agenda Sessions', report.agenda.totalSessions],
-      ['Co-hosts', report.cohosting.cohostCount],
-      ['Completeness', `${report.summary.completenessScorePct}%`],
-    ];
-    for (const [lbl, val] of basicCards) {
-      grid.appendChild(createKpiCard(lbl, String(val)));
-    }
+    const att = report.attendance;
+    grid.appendChild(
+      createKpiCard(
+        'Registered / Capacity',
+        `${att.registeredCount ?? 'N/A'}${att.capacity !== null ? ` / ${att.capacity}` : ''}`,
+        att.capacityUtilizationPct !== null ? `${att.capacityUtilizationPct}% full` : 'Open capacity',
+      ),
+    );
+    grid.appendChild(
+      createKpiCard(
+        'Checked In',
+        att.checkedInCount !== null ? String(att.checkedInCount) : 'N/A',
+        att.checkInRatePct !== null ? `${att.checkInRatePct}% check-in rate` : 'Enable MCP for check-in data',
+      ),
+    );
+    grid.appendChild(
+      createKpiCard(
+        'No-Shows',
+        att.noShowCount !== null ? String(att.noShowCount) : 'N/A',
+        report.event.format,
+      ),
+    );
+    grid.appendChild(
+      createKpiCard(
+        'Speakers & Agenda',
+        `${report.speakers.totalCount} / ${report.agenda.totalSessions}`,
+        report.agenda.totalScheduledMinutes !== null ? `${report.agenda.totalScheduledMinutes} min scheduled` : 'Sessions pending',
+      ),
+    );
+    grid.appendChild(
+      createKpiCard(
+        'Co-hosts & Partners',
+        `${report.cohosting.cohostCount} / ${Array.isArray(report.partners) ? report.partners.length : 0}`,
+        report.cohosting.totalCohostRegistrations !== null ? `${report.cohosting.totalCohostRegistrations} co-host RSVPs` : 'Single or partner reach',
+      ),
+    );
+    grid.appendChild(
+      createKpiCard(
+        'Event Readiness',
+        `${report.summary.completenessScorePct}%`,
+        report.engagement.moderationPendingCount !== null
+          ? `${report.engagement.moderationPendingCount} moderation pending`
+          : `${report.summary.missingSections.length} missing section(s)`,
+      ),
+    );
   }
   nodes.push(grid);
 
-  if (t || f) {
+  if (isPaid && (t || f)) {
     const playbookCount = f && Array.isArray(f.playbook) ? f.playbook.length : 0;
     const bucketCount = t && Array.isArray(t.discountBuckets) ? t.discountBuckets.length : 0;
     const tierCount = t && Array.isArray(t.tiers) ? t.tiers.length : 0;
@@ -4252,9 +4517,15 @@ function renderJsonEventReport(report, rawJsonText) {
       ]),
     );
   } else {
-    for (const n of buildProgramAndDetailsTabNodes(report, rawJsonText)) {
-      nodes.push(n);
-    }
+    const checks = buildCommunityReadinessChecks(report);
+    const readyCount = checks.filter((c) => c.ready).length;
+    nodes.push(
+      createNestedReportTabs([
+        { id: 'attendance', label: 'Attendance & Reach', nodes: buildFreeAttendanceTabNodes(report) },
+        { id: 'readiness', label: `Program & Readiness (${readyCount}/${checks.length})`, nodes: buildFreeReadinessTabNodes(report) },
+        { id: 'details', label: 'Partners, Co-hosts & Details', nodes: buildProgramAndDetailsTabNodes(report, rawJsonText) },
+      ]),
+    );
   }
 
   return nodes;

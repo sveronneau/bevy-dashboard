@@ -926,4 +926,72 @@ describe('Detailed Event Reporting Engine (M4)', () => {
     assert.equal(parseCsvLine(richCsvLines[0]!).length, 31);
     assert.deepEqual(parseCsvLine(richCsvLines[0]!), [...CSV_REPORT_HEADERS]);
   });
+
+  it('omits forecasting and revenue noise for free community events while keeping RSVP tiers & readiness checks', async () => {
+    const config = await makeConfig('https://gdg.community.dev');
+    const publicClient = new BevyPublicClient(config);
+    publicClient.getFullEventSnapshot = async () => ({
+      event: {
+        id: 777001,
+        title: 'GDG Montreal Free Meetup',
+        status: 'Published',
+        eventType: 'Meetup',
+        isVirtual: false,
+        venueName: 'Google Montreal',
+        city: 'Montreal',
+        country: 'CA',
+        startDate: '2026-12-01T18:00:00Z',
+        registrationCount: 85,
+        capacity: 100,
+        allowsCohosting: true,
+        ticketTiers: [
+          {
+            id: 'free-1',
+            title: 'General RSVP (Free)',
+            price: 0,
+            currency: 'CAD',
+            capacity: 100,
+            available: 15,
+            sold: 85,
+            visible: true,
+            accessCodeRequired: false,
+          },
+        ],
+        speakers: [],
+        agenda: [],
+        cohostedEvents: [],
+      },
+      chapter: { id: 954, title: 'GDG Montreal', slug: 'gdg-montreal' },
+      speakers: [],
+      agenda: [],
+      cohostedEvents: [],
+      warnings: [],
+    });
+
+    const freeReport = await buildEventReport({
+      config,
+      eventId: 777001,
+      publicClient,
+      includeMcp: false,
+      generatedAt: '2026-11-10T12:00:00Z',
+    });
+
+    assert.ok(freeReport.ticketing);
+    assert.equal(freeReport.ticketing.totalRevenue, 0);
+    assert.equal(freeReport.forecast, undefined, 'Free events must not generate revenue/ticket forecasting');
+
+    const freeMd = formatEventReport(freeReport, 'markdown');
+    assert.ok(freeMd.includes('## Free Event Readiness & RSVP Tiers'));
+    assert.ok(freeMd.includes('### RSVP / Registration Tiers'));
+    assert.ok(!freeMd.includes('## Ticketing & Revenue'));
+    assert.ok(!freeMd.includes('## Forecast & Strategy Playbook'));
+
+    const freeHtml = formatEventReport(freeReport, 'html');
+    assert.ok(freeHtml.includes('Free Community'));
+    assert.ok(freeHtml.includes('Community Readiness Checklist'));
+    assert.ok(freeHtml.includes('RSVP / Registration Tiers'));
+    assert.ok(!freeHtml.includes('Expected Forecast'));
+    assert.ok(!freeHtml.includes('Total Revenue'));
+    assert.ok(!freeHtml.includes('Forecast &amp; Strategy'));
+  });
 });
