@@ -724,4 +724,40 @@ describe('BevyPublicClient against MockBevyPublicServer', () => {
     assert.equal(ev.partners?.[0]?.tier, 'Gold');
     assertNoForbiddenPiiKeys(ev);
   });
+
+  it('falls back to /api/search/event/?chapter_id=... when /api/chapter/{id}/event/ returns 403 or 404', async () => {
+    server.clearRouteOverrides();
+    server.setRouteOverride('/api/chapter/954/event/', {
+      statusCode: 403,
+      json: { detail: 'Forbidden' },
+    });
+    server.setRouteOverride('/api/search/event/', {
+      statusCode: 200,
+      json: {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [
+          {
+            id: 88001,
+            title: 'GDG Montreal Search Fallback Meetup',
+            status: 'Published',
+            chapter_id: 954,
+            start_date: '2026-12-10T18:00:00Z',
+          },
+        ],
+      },
+    });
+
+    const client = new BevyPublicClient(makeConfig(baseUrl));
+    const res = await client.listChapterEvents(954);
+    assert.equal(res.results.length, 1);
+    assert.equal(res.results[0]?.id, 88001);
+    assert.equal(res.results[0]?.title, 'GDG Montreal Search Fallback Meetup');
+    const searchReq = server.requests.find((r) =>
+      r.url.includes('/api/search/event/'),
+    );
+    assert.ok(searchReq, 'Expected fallback request to /api/search/event/');
+    assert.match(searchReq.url, /chapter_id=954/);
+  });
 });
