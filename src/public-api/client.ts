@@ -767,6 +767,19 @@ export class BevyPublicClient {
     }
   }
 
+  private async searchPublicChapterEvents(
+    chapterId: string | number,
+    options: ListChapterEventsOptions = {},
+  ): Promise<PaginatedResult<BevyEvent>> {
+    const { baseOrigin, url } = this.buildUrl('/api/search/event/', {
+      chapter_id: chapterId,
+      page: options.page,
+      page_size: options.pageSize,
+      status: options.status,
+    });
+    return this.fetchPaginated(url, baseOrigin, normalizeEvent, Boolean(options.allPages));
+  }
+
   async listChapterEvents(
     chapterIdOrSlug: string | number,
     options: ListChapterEventsOptions = {},
@@ -788,16 +801,20 @@ export class BevyPublicClient {
     } catch (err) {
       if (
         err instanceof PublicApiError &&
-        (err.statusCode === 404 || err.statusCode === 400) &&
-        !/^\d+$/.test(rawRef)
+        (err.statusCode === 403 || err.statusCode === 404 || err.statusCode === 400)
       ) {
-        let resolved: BevyChapter;
-        try {
-          resolved = await this.getChapter(rawRef);
-        } catch {
-          throw err;
+        let resolvedId = /^\d+$/.test(rawRef) ? rawRef : '';
+        if (resolvedId === '') {
+          try {
+            const resolved = await this.getChapter(rawRef);
+            const candidateId = String(resolved.id).trim();
+            if (candidateId !== '') {
+              resolvedId = candidateId;
+            }
+          } catch {
+            throw err;
+          }
         }
-        const resolvedId = String(resolved.id).trim();
         if (resolvedId !== '' && resolvedId !== rawRef) {
           const retryTarget = this.buildUrl(
             `/api/chapter/${encodeURIComponent(resolvedId)}/event/`,
@@ -807,12 +824,25 @@ export class BevyPublicClient {
               status: options.status,
             },
           );
-          return this.fetchPaginated(
-            retryTarget.url,
-            retryTarget.baseOrigin,
-            normalizeEvent,
-            Boolean(options.allPages),
-          );
+          try {
+            return await this.fetchPaginated(
+              retryTarget.url,
+              retryTarget.baseOrigin,
+              normalizeEvent,
+              Boolean(options.allPages),
+            );
+          } catch (retryErr) {
+            if (
+              retryErr instanceof PublicApiError &&
+              (retryErr.statusCode === 403 || retryErr.statusCode === 404)
+            ) {
+              return this.searchPublicChapterEvents(resolvedId, options);
+            }
+            throw retryErr;
+          }
+        }
+        if (resolvedId !== '' && (err.statusCode === 403 || err.statusCode === 404)) {
+          return this.searchPublicChapterEvents(resolvedId, options);
         }
       }
       throw err;

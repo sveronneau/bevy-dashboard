@@ -280,7 +280,7 @@ flowchart TD
 | 2. Look Up Events | `lookupChapterEvents` | `lookup_chapter_events`, `list_chapter_events`, `search_chapter_events`, `get_events`, `search_events` | Normalizes array via `normalizeEventAllowlist`. |
 | 3. Check-In & Attendance | `checkInAttendee`, `getEventAttendanceSummary` | Check-in: `check_in_attendee`, `checkin_attendee`<br>Summary: `get_event_attendance`, `list_event_attendees`, `get_attendance_summary`, `get_event_attendees` | If raw attendee rows are returned, aggregates `registeredCount`, `checkedInCount`, daily `registrationDates`, and `ticketTypeBreakdown` in memory while stripping all PII. |
 | 4. Moderation Queue | `reviewModerationQueue`, `getModerationCounts` | Resolve: `resolve_moderation_item`, `review_moderation_queue`, `moderate_item`, `resolve_flag`<br>List: `list_moderation_queue`, `review_moderation_queue`, `get_moderation_queue`, `get_flagged_content`<br>Counts: `get_forum_moderation_counts`, `get_moderation_counts` | Supports `approve`, `reject`, `flag` decisions with optional `note`. Enriches listing with optional `counts` (`flagged`, `pending`, `deletionRequests`, `total`) when available. |
-| 5. Chapter Info | `getChapterInfo`, `updateChapterInfo` | Read: `get_chapter_info`, `get_chapter`, `get_chapters`<br>Update: `update_chapter_info`, `edit_chapter_info` | Read-only when no update fields are passed; updates when any mutable field is supplied. |
+| 5. Chapter Info | `getChapterInfo`, `updateChapterInfo` | Read: `get_chapter_info`, `get_chapter`, `get_chapters`<br>Update: `update_chapter_info`, `edit_chapter_info` | Read-only when no update fields are passed; updates when any mutable field is supplied. *(Note: live GDG MCP exposes `get_chapters`, not `update_chapter_info`.)* |
 | 6. Community Search | `searchCommunityContent` | `search_community_content`, `search_community`, `search`, `semantic_search` | Supports `query`, `types`, `chapterId`, `limit`. |
 | 7. Virtual Transcripts | `listEventTranscripts`, `summarizeEventTranscript` | List: `list_event_transcripts`, `get_event_transcripts`<br>Summarize: `summarize_event_transcript`, `summarize_transcript`<br>Raw fallback: `get_event_transcript`, `fetch_event_transcript`, `read_event_transcript` | If no server summarizer tool exists, fetches raw transcript/segments and runs `buildDeterministicTranscriptSummary()` locally (`source: 'local-fallback'`), extracting speakers, action items (regex-scored), and top 5 takeaways. |
 | 8. Update Event | `updateChapterEvent` | `update_event`, `edit_event` | Sends both camelCase and snake_case keys (`eventId`/`event_id`, `startDate`/`start_date`, `allowsCohosting`/`allows_cohosting`, etc.). |
@@ -298,7 +298,7 @@ flowchart TD
     Retry406 --> Pagination["fetchPaginated(): verify same-origin next URL + loop Set + publicMaxPages cap"]
 
     Pagination --> ChapterFB["getChapter / listChapters: on 403/404 fallback to /api/search/chapter/"]
-    Pagination --> ChapterEvFB["listChapterEvents: on 400/404 with slug, resolve numeric ID via getChapter() & retry"]
+    Pagination --> ChapterEvFB["listChapterEvents: slug->ID resolve + on 403/404 fallback to /api/search/event/?chapter_id=..."]
     Pagination --> SpeakerFB["getEventSpeakers: on 404 on /speaker/, fallback to /people/ & merge with embedded"]
     Pagination --> Snapshot["getFullEventSnapshot(): Promise.allSettled([chapter, speakers, agenda, cohosted]) -> warnings[] on partial fail"]
 
