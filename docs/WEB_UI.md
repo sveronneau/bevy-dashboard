@@ -193,6 +193,7 @@ Generates single-event or chapter-rollup reports via `GET /api/reports/event/:id
   - Searches chapter events (when `#report-event-search-chapter` is filled, auto-synced with active chapter) or global events (`pageSize=25`), with optional status filtering (`#report-event-search-status`), pagination (**Previous Page** / **Next Page** / **Load All Pages**), and **Clear Selection** (`#btn-report-clear-selection`).
   - Clicking `Select` highlights the row (`.is-selected`), sets `sessionEvent`, populates `#report-target`, and reveals `#report-selected-event-bar`.
 - **Formats & Output Modes (`#report-format`, `#report-include-mcp`)**:
+  - `#report-include-mcp` automatically defaults to **checked** when signed in via OAuth (unless manually toggled during the session) and **unchecked** in public mode.
   - `json` (Interactive Summary), `markdown` (`.md`), `csv` (`.csv`, 31 columns), `html` (`.html`).
   - **Generate Report** fetches inline and renders into `#report-output`; **Download Export** (`#btn-download-report`) uses `fetch()` + `Blob` + `URL.createObjectURL()` so HTTP errors appear cleanly in `#error-banner` without navigating away from the dashboard.
 - **Interactive Chapter Rollup View (`renderJsonChapterReport`)**:
@@ -200,7 +201,13 @@ Generates single-event or chapter-rollup reports via `GET /api/reports/event/:id
 
 #### Interactive JSON Single Event Report (`renderJsonEventReport`)
 
-When ticketing or forecast data is present, the JSON report renders:
+The dashboard automatically adapts between **Paid Events** (any tier with `price > 0`, revenue `> 0`, paid tickets sold, or order value) and **Free Community Events** (zero-dollar meetups/workshops):
+
+- **Free Community Events** (`Free Community Event` badge, `forecast` omitted): Skip revenue KPIs, `$0.00` prices, discount buckets, promo codes, abandoned checkouts, forecasting curves, and the What-If simulator. Instead, they show a 6-card community KPI strip (`Registered / Capacity`, `Checked In`, `No-Shows`, `Speakers & Agenda`, `Co-hosts & Partners`, `Event Readiness`) and **3 purposeful subtabs**:
+  1. **`Attendance & Reach`**: Capacity fill & check-in SVG progress bars, RSVP/registration tier counts (no prices/revenue), and co-host registration reach.
+  2. **`Program & Readiness`**: Actionable **Community Readiness Checklist** (venue/virtual link, speakers, agenda, co-hosts, check-in data, transcript/recap), highlights, speakers, agenda schedule, and engagement/transcript summary.
+  3. **`Partners, Co-hosts & Details`**: Event/chapter metadata, co-hosting chapters, sponsors/partners, MCP analytics dashboards, warnings, and collapsible Raw JSON payload.
+- **Paid Events** (`Paid Event` badge): Render the full ticketing & forecasting suite below:
 1. **Header Bar & Badges**: Event title/ID, source pills (`public-api`, `community-assistant-mcp`, `organizer-session-api`), and tier visibility pill (`All Tiers (incl. Hidden)` vs `Visible Public Tiers Only`).
 2. **6-Card Executive KPI Strip** (`.kpi-grid`): Current Revenue, Forecasted Tickets, Active Sold / Capacity, Avg Paid Price, Promo Redemptions, and Abandoned Checkouts (or Program & Completeness when order metrics are absent).
 3. **4 Nested Accessible Subtabs** (`createNestedReportTabs` with monotonic instance-scoped IDs and count labels, `.report-tablist` with `ArrowLeft`/`ArrowRight`/`Home`/`End` navigation):

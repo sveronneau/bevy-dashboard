@@ -272,8 +272,9 @@ async function main() {
     const submitDisabled = await authPage.locator('#form-mcp-update-event button[type="submit"]').isDisabled();
     assert.equal(submitDisabled, false, 'Confirm dialog backdrop close must settle promise and re-enable submit button');
 
-    // Reports Tab: HTML preview + indented SVG renders cleanly without TypeError
+    // Reports Tab: auto-checked Include MCP when signed in + HTML preview renders cleanly
     await authPage.click('#tab-reports');
+    assert.equal(await authPage.isChecked('#report-include-mcp'), true, 'Include MCP should auto-check when signed in via OAuth');
     await authPage.fill('#report-target', '5001');
     await authPage.selectOption('#report-format', 'html');
     await authPage.click('#form-reports button[type="submit"]');

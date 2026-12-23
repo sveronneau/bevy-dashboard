@@ -4,6 +4,74 @@ import type {
   EventReport,
   ReportFormat,
 } from '../shared/types.js';
+import { isPaidEventAnalytics } from './analytics.js';
+
+interface ReadinessCheckItem {
+  label: string;
+  ready: boolean;
+  detail: string;
+}
+
+function buildCommunityReadinessChecklist(report: EventReport): ReadinessCheckItem[] {
+  return [
+    {
+      label: 'Venue or virtual link',
+      ready: Boolean(
+        report.event.venueName ||
+          report.event.location ||
+          report.event.format === 'virtual' ||
+          report.event.format === 'hybrid',
+      ),
+      detail:
+        report.event.format === 'virtual'
+          ? 'Virtual event format set'
+          : [report.event.venueName, report.event.location].filter(Boolean).join(' — ') || 'Add venue or mark virtual',
+    },
+    {
+      label: 'Confirmed speakers',
+      ready: report.speakers.totalCount > 0,
+      detail:
+        report.speakers.totalCount > 0
+          ? `${report.speakers.totalCount} speaker(s) (${report.speakers.withBioCount} with bio)`
+          : 'No speakers published yet',
+    },
+    {
+      label: 'Event agenda',
+      ready: report.agenda.totalSessions > 0,
+      detail:
+        report.agenda.totalSessions > 0
+          ? `${report.agenda.totalSessions} session(s), ${report.agenda.totalScheduledMinutes ?? 0} scheduled min`
+          : 'No agenda sessions published yet',
+    },
+    {
+      label: 'Co-hosting chapters',
+      ready: report.cohosting.cohostCount > 0,
+      detail:
+        report.cohosting.cohostCount > 0
+          ? `${report.cohosting.cohostCount} co-host chapter(s)`
+          : report.cohosting.allowsCohosting
+            ? 'Co-hosting enabled; no partners added yet'
+            : 'Single-chapter event',
+    },
+    {
+      label: 'Check-in / attendance data',
+      ready: report.attendance.checkedInCount !== null,
+      detail:
+        report.attendance.checkedInCount !== null
+          ? `${report.attendance.checkedInCount} checked in (${report.attendance.checkInRatePct ?? 0}%)`
+          : 'Enable MCP OAuth or post-event check-in for actual attendance',
+    },
+    {
+      label: 'Transcript / recap',
+      ready: report.engagement.transcriptAvailable || Boolean(report.engagement.transcriptSummary),
+      detail: report.engagement.transcriptSummary
+        ? 'Transcript summary available'
+        : report.engagement.transcriptAvailable
+          ? 'Transcript listed (not summarized yet)'
+          : 'No transcript captured',
+    },
+  ];
+}
 
 const VALID_REPORT_FORMATS = new Set<string>(['json', 'markdown', 'csv', 'html']);
 
@@ -254,7 +322,7 @@ function formatEventMarkdown(report: EventReport): string {
   }
   lines.push('');
 
-  if (report.ticketing) {
+  if (report.ticketing && isPaidEventAnalytics(report.ticketing)) {
     const t = report.ticketing;
     lines.push('## Ticketing & Revenue');
     lines.push('');
@@ -318,7 +386,31 @@ function formatEventMarkdown(report: EventReport): string {
     }
   }
 
-  if (report.forecast) {
+  if (report.ticketing && !isPaidEventAnalytics(report.ticketing)) {
+    const t = report.ticketing;
+    lines.push('## Free Event Readiness & RSVP Tiers');
+    lines.push('');
+    lines.push('| Check | Status | Details |');
+    lines.push('|---|---|---|');
+    for (const item of buildCommunityReadinessChecklist(report)) {
+      lines.push(`| ${mdCell(item.label)} | ${item.ready ? 'Ready' : 'Missing'} | ${mdCell(item.detail)} |`);
+    }
+    lines.push('');
+    if (t.tiers.length > 0) {
+      lines.push('### RSVP / Registration Tiers');
+      lines.push('');
+      lines.push('| Tier | Visibility | Registered | Capacity | Fill % | Status |');
+      lines.push('|---|---|---|---|---|---|');
+      for (const tier of t.tiers) {
+        lines.push(
+          `| ${mdCell(tier.title)} | ${tier.visible ? 'Public' : 'Hidden'} | ${tier.sold} | ${fmtNum(tier.capacity)} | ${fmtPct(tier.fillRatePct)} | ${mdCell(tier.status)} |`,
+        );
+      }
+      lines.push('');
+    }
+  }
+
+  if (report.forecast && isPaidEventAnalytics(report.ticketing)) {
     const f = report.forecast;
     const currency = report.ticketing?.currency ?? 'USD';
     lines.push('## Forecast & Strategy Playbook');
@@ -888,7 +980,7 @@ function formatEventHtml(report: EventReport): string {
     `<p class="meta">Generated: ${escapeHtml(report.metadata.generatedAt)} | Community: ${renderSafeUrlHtml(report.metadata.communityUrl)} | Sources: ${escapeHtml(report.metadata.sourcesUsed.join(', '))}</p>`,
   );
 
-  if (report.ticketing) {
+  if (report.ticketing && isPaidEventAnalytics(report.ticketing)) {
     const t = report.ticketing;
     const expected = report.forecast?.scenarios.find((s) => s.id === 'expected');
     parts.push('<div class="kpi-grid">');
@@ -906,6 +998,27 @@ function formatEventHtml(report: EventReport): string {
     );
     parts.push(
       `<div class="kpi-card"><p class="kpi-label">Promo Redemptions</p><p class="kpi-value">${t.promoRedemptionsUsed}${t.promoRedemptionsLimit !== null ? ` / ${t.promoRedemptionsLimit}` : ''}</p><p class="kpi-sub">${t.promoUtilizationPct !== null ? `${t.promoUtilizationPct}% utilized` : `${t.promoCodes.length} code(s)`}</p></div>`,
+    );
+    parts.push('</div>');
+  } else {
+    parts.push('<div class="kpi-grid">');
+    parts.push(
+      `<div class="kpi-card"><p class="kpi-label">Event Type</p><p class="kpi-value">Free Community</p><p class="kpi-sub">${escapeHtml(report.event.format)}</p></div>`,
+    );
+    parts.push(
+      `<div class="kpi-card"><p class="kpi-label">Registered / Capacity</p><p class="kpi-value">${escapeHtml(fmtNum(report.attendance.registeredCount))}${report.attendance.capacity !== null ? ` / ${report.attendance.capacity}` : ''}</p><p class="kpi-sub">${escapeHtml(fmtPct(report.attendance.capacityUtilizationPct))} full</p></div>`,
+    );
+    parts.push(
+      `<div class="kpi-card"><p class="kpi-label">Checked In</p><p class="kpi-value">${escapeHtml(fmtNum(report.attendance.checkedInCount))}</p><p class="kpi-sub">${report.attendance.checkInRatePct !== null ? `${report.attendance.checkInRatePct}% check-in rate` : escapeHtml(report.attendance.source)}</p></div>`,
+    );
+    parts.push(
+      `<div class="kpi-card"><p class="kpi-label">No-Shows</p><p class="kpi-value">${escapeHtml(fmtNum(report.attendance.noShowCount))}</p><p class="kpi-sub">${report.cohosting.cohostCount} co-host chapter(s)</p></div>`,
+    );
+    parts.push(
+      `<div class="kpi-card"><p class="kpi-label">Program</p><p class="kpi-value">${report.speakers.totalCount} speakers</p><p class="kpi-sub">${report.agenda.totalSessions} session(s)</p></div>`,
+    );
+    parts.push(
+      `<div class="kpi-card"><p class="kpi-label">Readiness</p><p class="kpi-value">${report.summary.completenessScorePct}%</p><p class="kpi-sub">${report.summary.missingSections.length} missing section(s)</p></div>`,
     );
     parts.push('</div>');
   }
@@ -1015,7 +1128,7 @@ function formatEventHtml(report: EventReport): string {
     parts.push('</ul>');
   }
 
-  if (report.ticketing) {
+  if (report.ticketing && isPaidEventAnalytics(report.ticketing)) {
     const t = report.ticketing;
     parts.push('<h2>Ticketing &amp; Revenue</h2>');
     parts.push(
@@ -1076,7 +1189,29 @@ function formatEventHtml(report: EventReport): string {
     }
   }
 
-  if (report.forecast) {
+  if (report.ticketing && !isPaidEventAnalytics(report.ticketing)) {
+    const t = report.ticketing;
+    parts.push('<h2>Community Readiness Checklist</h2>');
+    parts.push('<table><thead><tr><th scope="col">Check</th><th scope="col">Status</th><th scope="col">Details</th></tr></thead><tbody>');
+    for (const item of buildCommunityReadinessChecklist(report)) {
+      parts.push(
+        `<tr><th scope="row">${escapeHtml(item.label)}</th><td>${item.ready ? 'Ready' : 'Missing'}</td><td>${escapeHtml(item.detail)}</td></tr>`,
+      );
+    }
+    parts.push('</tbody></table>');
+    if (t.tiers.length > 0) {
+      parts.push('<h2>RSVP / Registration Tiers</h2>');
+      parts.push('<table><thead><tr><th scope="col">Tier</th><th scope="col">Visibility</th><th scope="col">Registered / Cap</th><th scope="col">Fill %</th><th scope="col">Status</th></tr></thead><tbody>');
+      for (const tier of t.tiers) {
+        parts.push(
+          `<tr><td>${escapeHtml(tier.title)}</td><td>${tier.visible ? 'Public' : 'Hidden'}</td><td>${tier.sold} / ${escapeHtml(fmtNum(tier.capacity))}</td><td>${escapeHtml(fmtPct(tier.fillRatePct))}</td><td>${escapeHtml(tier.status)}</td></tr>`,
+        );
+      }
+      parts.push('</tbody></table>');
+    }
+  }
+
+  if (report.forecast && isPaidEventAnalytics(report.ticketing)) {
     const f = report.forecast;
     const currency = report.ticketing?.currency ?? 'USD';
     parts.push('<h2>Forecast &amp; Strategy</h2>');
