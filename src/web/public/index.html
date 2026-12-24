@@ -299,6 +299,7 @@
           </div>
           <div class="form-actions">
             <button type="submit" class="btn btn-primary" data-i18n="public.events.btn">Search Public Events</button>
+            <button type="button" id="btn-cancel-public-events" class="btn btn-secondary" data-i18n="ui.cancel" hidden>Cancel</button>
           </div>
         </form>
         <div id="public-events-output" class="output-area"></div>
@@ -331,7 +332,7 @@
           <form id="form-public-event-detail" class="inline-form">
             <div class="field">
               <label for="public-event-id" data-i18n="public.detail.eventId">Event ID</label>
-              <input id="public-event-id" name="eventId" type="text" required placeholder="e.g. 5001" data-i18n-placeholder="public.detail.eventId.ph">
+              <input id="public-event-id" name="eventId" type="text" required placeholder="e.g. 5001" data-i18n-placeholder="public.detail.eventId.ph" inputmode="numeric" spellcheck="false">
             </div>
             <button type="submit" class="btn btn-primary" data-i18n="public.detail.btnInspect">Inspect Event</button>
             <button type="button" id="btn-public-cohosts" class="btn btn-secondary" data-i18n="public.detail.btnCohosts">Load Co-hosts</button>
@@ -368,11 +369,12 @@
 
       <section id="mcp-result-card" class="card">
         <span class="card-eyebrow" data-i18n="mcp.result.eyebrow">MCP Output</span>
-        <h2 data-i18n="mcp.result.title">Workflow Result</h2>
+        <h2 id="mcp-result-heading" tabindex="-1" data-i18n="mcp.result.title">Workflow Result</h2>
         <div id="mcp-workflow-output" class="output-area">
           <p class="muted" data-i18n="mcp.result.empty">Run any Community Assistant workflow below to inspect structured output and quick actions.</p>
         </div>
       </section>
+      <button type="button" id="btn-jump-mcp-result" class="btn btn-primary btn-small btn-jump-result" data-i18n="ui.jumpToResult" hidden>Jump to Result ↑</button>
 
       <details class="mcp-group" open>
         <summary data-i18n="mcp.group.events">Events (Workflows 1, 2 &amp; 8)</summary>
@@ -381,11 +383,11 @@
             <section class="card">
               <span class="card-eyebrow eyebrow-write" data-i18n="mcp.wf1.eyebrow">Workflow 1</span>
               <h2 data-i18n="mcp.wf1.title">1. Draft Chapter Event</h2>
-              <form id="form-mcp-draft" class="stack-form">
+              <form id="form-mcp-draft" class="stack-form" novalidate data-error-summary="true">
                 <div class="form-row">
                   <div class="field">
                     <label for="draft-chapter-id" data-i18n="field.chapterId">Chapter ID</label>
-                    <input id="draft-chapter-id" name="chapterId" type="text" required placeholder="e.g. 954" data-i18n-placeholder="ph.chapterId954">
+                    <input id="draft-chapter-id" name="chapterId" type="text" required placeholder="e.g. 954" data-i18n-placeholder="ph.chapterId954" inputmode="numeric" spellcheck="false">
                   </div>
                   <div class="field">
                     <label for="draft-title" data-i18n="field.eventTitle">Event Title</label>
@@ -436,7 +438,7 @@
                 <div class="form-row">
                   <div class="field">
                     <label for="lookup-chapter-id" data-i18n="field.chapterId">Chapter ID</label>
-                    <input id="lookup-chapter-id" name="chapterId" type="text" required placeholder="e.g. 954" data-i18n-placeholder="ph.chapterId954">
+                    <input id="lookup-chapter-id" name="chapterId" type="text" required placeholder="e.g. 954" data-i18n-placeholder="ph.chapterId954" inputmode="numeric" spellcheck="false">
                   </div>
                   <div class="field">
                     <label for="lookup-status" data-i18n="field.statusOpt">Status (optional)</label>
@@ -450,7 +452,7 @@
                   </div>
                   <div class="field">
                     <label for="lookup-limit" data-i18n="field.limitOpt">Limit (optional)</label>
-                    <input id="lookup-limit" name="limit" type="number" min="1" max="100">
+                    <input id="lookup-limit" name="limit" type="number" min="1" max="100" inputmode="numeric" spellcheck="false">
                   </div>
                 </div>
                 <button type="submit" class="btn btn-primary" data-i18n="mcp.wf2.btn">Look Up Events</button>
@@ -466,11 +468,11 @@
                   <div class="info-tip-body" data-i18n="info.mcp.updateEvent">Modifies an existing event via MCP update_event (requires event:write permission).</div>
                 </details>
               </div>
-              <form id="form-mcp-update-event" class="stack-form">
+              <form id="form-mcp-update-event" class="stack-form" novalidate data-error-summary="true">
                 <div class="form-row">
                   <div class="field">
                     <label for="update-event-id" data-i18n="field.eventId">Event ID</label>
-                    <input id="update-event-id" name="eventId" type="text" required placeholder="e.g. 128961" data-i18n-placeholder="ph.eventId128961">
+                    <input id="update-event-id" name="eventId" type="text" required placeholder="e.g. 128961" data-i18n-placeholder="ph.eventId128961" inputmode="numeric" spellcheck="false">
                   </div>
                   <div class="field">
                     <label for="update-event-title" data-i18n="field.newTitleOpt">New Title (optional)</label>
@@ -530,17 +532,17 @@
                 <div class="form-row">
                   <div class="field">
                     <label for="checkin-event-id" data-i18n="field.eventId">Event ID</label>
-                    <input id="checkin-event-id" name="eventId" type="text" required placeholder="e.g. 101" data-i18n-placeholder="ph.eventId101">
+                    <input id="checkin-event-id" name="eventId" type="text" required placeholder="e.g. 101" data-i18n-placeholder="ph.eventId101" inputmode="numeric" spellcheck="false">
                   </div>
                   <div class="field">
                     <label for="checkin-attendee-id" data-i18n="field.attendeeId">Attendee ID</label>
-                    <input id="checkin-attendee-id" name="attendeeId" type="text" placeholder="e.g. att-2" data-i18n-placeholder="ph.attendeeId">
+                    <input id="checkin-attendee-id" name="attendeeId" type="text" placeholder="e.g. att-2" data-i18n-placeholder="ph.attendeeId" spellcheck="false">
                   </div>
                 </div>
                 <div class="form-row">
                   <div class="field">
                     <label for="checkin-reg-id" data-i18n="field.registrationId">Registration ID</label>
-                    <input id="checkin-reg-id" name="registrationId" type="text" placeholder="e.g. reg-2" data-i18n-placeholder="ph.regId">
+                    <input id="checkin-reg-id" name="registrationId" type="text" placeholder="e.g. reg-2" data-i18n-placeholder="ph.regId" spellcheck="false">
                   </div>
                   <div class="field field-checkbox">
                     <input id="checkin-undo" name="undo" type="checkbox">
@@ -561,7 +563,7 @@
                 <div class="form-row">
                   <div class="field">
                     <label for="mod-chapter-id" data-i18n="field.chapterIdOpt">Chapter ID (optional)</label>
-                    <input id="mod-chapter-id" name="chapterId" type="text" placeholder="e.g. 954" data-i18n-placeholder="ph.chapterId954">
+                    <input id="mod-chapter-id" name="chapterId" type="text" placeholder="e.g. 954" data-i18n-placeholder="ph.chapterId954" inputmode="numeric" spellcheck="false">
                   </div>
                   <div class="field">
                     <label for="mod-status" data-i18n="field.statusOpt">Status (optional)</label>
@@ -571,7 +573,7 @@
                 <div class="form-row">
                   <div class="field">
                     <label for="mod-item-id" data-i18n="field.modItemId">Item ID (to resolve)</label>
-                    <input id="mod-item-id" name="itemId" type="text" placeholder="e.g. mod-1" data-i18n-placeholder="ph.modId">
+                    <input id="mod-item-id" name="itemId" type="text" placeholder="e.g. mod-1" data-i18n-placeholder="ph.modId" spellcheck="false">
                   </div>
                   <div class="field">
                     <label for="mod-decision" data-i18n="field.decision">Decision</label>
@@ -611,7 +613,7 @@
                 <div class="form-row">
                   <div class="field">
                     <label for="chinfo-id" data-i18n="field.chapterId">Chapter ID</label>
-                    <input id="chinfo-id" name="chapterId" type="text" required placeholder="e.g. 954" data-i18n-placeholder="ph.chapterId954">
+                    <input id="chinfo-id" name="chapterId" type="text" required placeholder="e.g. 954" data-i18n-placeholder="ph.chapterId954" inputmode="numeric" spellcheck="false">
                   </div>
                   <div class="field">
                     <label for="chinfo-title" data-i18n="field.titleUpdate">Title (to update)</label>
@@ -659,11 +661,11 @@
                 <div class="form-row">
                   <div class="field">
                     <label for="transcript-event-id" data-i18n="field.eventId">Event ID</label>
-                    <input id="transcript-event-id" name="eventId" type="text" required placeholder="e.g. 101" data-i18n-placeholder="ph.eventId101">
+                    <input id="transcript-event-id" name="eventId" type="text" required placeholder="e.g. 101" data-i18n-placeholder="ph.eventId101" inputmode="numeric" spellcheck="false">
                   </div>
                   <div class="field">
                     <label for="transcript-id" data-i18n="field.transcriptIdOpt">Transcript ID (optional)</label>
-                    <input id="transcript-id" name="transcriptId" type="text">
+                    <input id="transcript-id" name="transcriptId" type="text" spellcheck="false">
                   </div>
                 </div>
                 <div class="form-actions">
@@ -679,7 +681,7 @@
               <form id="form-mcp-recordings" class="inline-form">
                 <div class="field">
                   <label for="recordings-event-id" data-i18n="field.recordingsEventId">Event ID (virtual recordings)</label>
-                  <input id="recordings-event-id" name="eventId" type="text" required placeholder="e.g. 128961" data-i18n-placeholder="ph.eventId128961">
+                  <input id="recordings-event-id" name="eventId" type="text" required placeholder="e.g. 128961" data-i18n-placeholder="ph.eventId128961" inputmode="numeric" spellcheck="false">
                 </div>
                 <button type="submit" class="btn btn-primary" data-i18n="mcp.wf9.btnRecordings">Load Recordings</button>
               </form>
@@ -694,7 +696,7 @@
                   </div>
                   <div class="field">
                     <label for="analytics-chapter-id" data-i18n="field.chapterIdOpt">Chapter ID (optional)</label>
-                    <input id="analytics-chapter-id" name="chapterId" type="text" placeholder="e.g. 954" data-i18n-placeholder="ph.chapterId954">
+                    <input id="analytics-chapter-id" name="chapterId" type="text" placeholder="e.g. 954" data-i18n-placeholder="ph.chapterId954" inputmode="numeric" spellcheck="false">
                   </div>
                 </div>
                 <div class="form-actions">
@@ -730,11 +732,11 @@
               <div class="form-row">
                 <div class="field">
                   <label for="org-event-id" data-i18n="field.eventId">Event ID</label>
-                  <input id="org-event-id" name="eventId" type="text" required placeholder="e.g. 128961" data-i18n-placeholder="ph.eventId128961">
+                  <input id="org-event-id" name="eventId" type="text" required placeholder="e.g. 128961" data-i18n-placeholder="ph.eventId128961" inputmode="numeric" spellcheck="false">
                 </div>
                 <div class="field">
                   <label for="org-cohost-chapter-ids" data-i18n="field.cohostIds">Chapter IDs to Add as Co-hosts (comma-separated)</label>
-                  <input id="org-cohost-chapter-ids" name="chapterIds" type="text" placeholder="e.g. 102, 205" data-i18n-placeholder="ph.cohostIds">
+                  <input id="org-cohost-chapter-ids" name="chapterIds" type="text" placeholder="e.g. 102, 205" data-i18n-placeholder="ph.cohostIds" spellcheck="false">
                 </div>
               </div>
               <div class="form-actions">
@@ -854,7 +856,7 @@
         <span class="card-eyebrow" data-i18n="auth.config.eyebrow">Runtime Settings</span>
         <h2 data-i18n="auth.config.title">Ad-hoc Runtime Configuration</h2>
         <p class="help-text" data-i18n="auth.config.help">Set or switch the target Bevy community URL, MCP endpoint, and OAuth client settings without restarting the server. Changes apply immediately in memory for this server session.</p>
-        <form id="form-adhoc-config" class="stack-form">
+        <form id="form-adhoc-config" class="stack-form" novalidate data-error-summary="true">
           <div class="form-row">
             <div class="field">
               <label for="cfg-community-url" data-i18n="auth.cfg.communityUrl">Community URL</label>
@@ -902,11 +904,11 @@
               <div class="form-row">
                 <div class="field">
                   <label for="cfg-timeout-ms" data-i18n="auth.cfg.timeoutMs">Request Timeout (ms)</label>
-                  <input id="cfg-timeout-ms" name="requestTimeoutMs" type="number" min="1000" max="120000" placeholder="15000">
+                  <input id="cfg-timeout-ms" name="requestTimeoutMs" type="number" min="1000" max="120000" placeholder="15000" inputmode="numeric" spellcheck="false">
                 </div>
                 <div class="field">
                   <label for="cfg-max-pages" data-i18n="auth.cfg.maxPages">Public API Max Pages</label>
-                  <input id="cfg-max-pages" name="publicMaxPages" type="number" min="1" max="500" placeholder="50">
+                  <input id="cfg-max-pages" name="publicMaxPages" type="number" min="1" max="500" placeholder="50" inputmode="numeric" spellcheck="false">
                 </div>
                 <div class="field field-checkbox">
                   <input id="cfg-allow-insecure-http" name="allowInsecureHttp" type="checkbox">

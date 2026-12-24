@@ -227,12 +227,77 @@ export async function fetchJsonApi(url, options = {}) {
   return payload;
 }
 
-export async function postJsonApi(url, bodyObj = {}) {
+export async function copyTextToClipboard(text) {
+  const value = String(text ?? '');
+  if (!value) return false;
+  if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    await navigator.clipboard.writeText(value);
+    return true;
+  }
+  throw new Error('Clipboard API unavailable in this browser context.');
+}
+
+export function createCopyIdButton(idValue, { label = 'Copy ID', ariaLabel = null, onCopied = null, onError = null } = {}) {
+  const btn = createEl('button', {
+    className: 'btn btn-secondary btn-small btn-copy-id',
+    text: label,
+    attrs: {
+      type: 'button',
+      'aria-label': ariaLabel || `${label}: ${idValue}`,
+    },
+  });
+  btn.addEventListener('click', async () => {
+    try {
+      await copyTextToClipboard(String(idValue));
+      if (typeof onCopied === 'function') onCopied(String(idValue));
+    } catch (err) {
+      if (typeof onError === 'function') onError(err);
+    }
+  });
+  return btn;
+}
+
+export function createSkeletonBlock(lines = 4, label = 'Loading...') {
+  const box = createEl('div', {
+    className: 'skeleton-block',
+    attrs: { role: 'status', 'aria-busy': 'true', 'aria-label': label },
+  });
+  for (let i = 0; i < lines; i += 1) {
+    box.appendChild(createEl('div', { className: i === lines - 1 ? 'skeleton-line skeleton-short' : 'skeleton-line' }));
+  }
+  return box;
+}
+
+export function createCancellableRequest() {
+  let controller = null;
+  return {
+    start() {
+      if (controller) controller.abort();
+      controller = new AbortController();
+      return controller.signal;
+    },
+    cancel() {
+      if (controller) {
+        controller.abort();
+        controller = null;
+      }
+    },
+    done(signal) {
+      if (controller && controller.signal === signal) {
+        controller = null;
+      }
+    },
+  };
+}
+
+export async function postJsonApi(url, bodyObj = {}, options = {}) {
   return fetchJsonApi(url, {
+    ...options,
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      ...(options.headers || {}),
     },
     body: JSON.stringify(bodyObj),
   });

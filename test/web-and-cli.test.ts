@@ -577,6 +577,10 @@ describe('M5 Web Server, Security & Organizer Dashboard', () => {
       '/modules/i18n.js',
       '/modules/report-views.js',
       '/modules/validation.js',
+      '/modules/share-summary.js',
+      '/modules/public-explorer.js',
+      '/modules/mcp-results.js',
+      '/modules/tool-runner.js',
     ]) {
       const modRes = await fetch(`${baseUrl}${modPath}`);
       assert.equal(modRes.status, 200, `Expected 200 for ${modPath}`);

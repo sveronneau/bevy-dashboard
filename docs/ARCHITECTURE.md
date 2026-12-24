@@ -28,9 +28,13 @@ flowchart TD
         ModDom["modules/dom.js (Safe DOM, Fetch, Dialog & Table Helpers)"]
         ModSvg["modules/svg-charts.js (CSS-Tokenized SVGs & DOMParser Allowlist)"]
         ModCat["modules/mcp-catalog.js (MCP Scope Map & Access Classifier)"]
-        ModI18n["modules/i18n.js (470 EN / fr-CA Main UI Keys)"]
+        ModI18n["modules/i18n.js (EN / fr-CA Main UI Keys)"]
         ModReports["modules/report-views.js (Paid/Free Event & Chapter Report Views)"]
-        ModVal["modules/validation.js (Accessible Validation Sync)"]
+        ModVal["modules/validation.js (aria-invalid, aria-describedby & Error Summary)"]
+        ModShare["modules/share-summary.js (Copy ID & Share Summary)"]
+        ModPub["modules/public-explorer.js (Event Snapshot View)"]
+        ModMcpRes["modules/mcp-results.js (Structured MCP Result Renderer)"]
+        ModTool["modules/tool-runner.js (Tools List & Schema Runner)"]
         HTML --> AppJS
         AppJS --> ModDom
         AppJS --> ModSvg
@@ -38,6 +42,10 @@ flowchart TD
         AppJS --> ModI18n
         AppJS --> ModReports
         AppJS --> ModVal
+        AppJS --> ModShare
+        AppJS --> ModPub
+        AppJS --> ModMcpRes
+        AppJS --> ModTool
     end
 
     subgraph Entrypoints["Server & CLI Entrypoints"]
@@ -148,7 +156,11 @@ src/
             ├── mcp-catalog.js # Live GDG MCP tool scope map & access classifier
             ├── i18n.js      # English (default) / fr-CA main UI translations (470 keys; generated reports stay English)
             ├── report-views.js # Paid (4-tab) / Free (3-tab) Event, Simulator & Chapter rollup views
-            └── validation.js # Accessible aria-invalid <-> :user-invalid sync
+            ├── validation.js   # Accessible aria-invalid, aria-describedby & focusable error summary
+            ├── share-summary.js # Slack/Discord-ready event summary formatter & Copy/Share buttons
+            ├── public-explorer.js # Event snapshot view with Copy ID & Share Summary
+            ├── mcp-results.js  # Structured MCP workflow result tables & quick actions
+            └── tool-runner.js  # Tool discovery table, filter & schema-driven runner dialog
 scripts/
 ├── lint.mjs                 # Strict tsc --noEmit, recursive JS syntax, web CSP/MWG & hygiene scan
 ├── build-assets.mjs         # Copies src/web/public/* to dist/src/web/public/ during npm run build
@@ -407,7 +419,7 @@ Every mutating `POST` route (`/api/config`, `/api/config/reset`, `/api/auth/logi
 | `GET /`, `GET /index.html` | `200 text/html; charset=utf-8` | Serves dashboard HTML with `STRICT_CSP_HEADER` and `Cache-Control: no-cache`. |
 | `GET /styles.css` | `200 text/css; charset=utf-8` | Serves dashboard stylesheet with `STRICT_CSP_HEADER`. |
 | `GET /app.js` | `200 application/javascript; charset=utf-8` | Serves ES module client entrypoint with `STRICT_CSP_HEADER`. |
-| `GET /modules/dom.js`, `/modules/svg-charts.js`, `/modules/mcp-catalog.js`, `/modules/i18n.js`, `/modules/report-views.js`, `/modules/validation.js` | `200 application/javascript; charset=utf-8` | Serves all 6 allowlisted browser ES modules (`nosniff`, zero path traversal). |
+| `GET /modules/dom.js`, `/modules/svg-charts.js`, `/modules/mcp-catalog.js`, `/modules/i18n.js`, `/modules/report-views.js`, `/modules/validation.js`, `/modules/share-summary.js`, `/modules/public-explorer.js`, `/modules/mcp-results.js`, `/modules/tool-runner.js` | `200 application/javascript; charset=utf-8` | Serves all 10 allowlisted browser ES modules (`nosniff`, zero path traversal). |
 | `GET /favicon.ico` | `204 No Content` | Prevents load-time console 404 requests. |
 
 #### Health & Runtime Configuration
