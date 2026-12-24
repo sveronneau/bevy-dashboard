@@ -2861,9 +2861,9 @@ function renderDiscoveredTools(filterQuery = '') {
     const needle = String(q || '').trim().toLowerCase();
     const filtered = needle
       ? discoveredMcpTools.filter(
-          (t) =>
-            String(t.name || '').toLowerCase().includes(needle) ||
-            String(t.description || '').toLowerCase().includes(needle),
+          (tool) =>
+            String(tool.name || '').toLowerCase().includes(needle) ||
+            String(tool.description || '').toLowerCase().includes(needle),
         )
       : discoveredMcpTools;
     countLabel.textContent = `Showing ${filtered.length} of ${discoveredMcpTools.length} tools`;
@@ -2874,17 +2874,17 @@ function renderDiscoveredTools(filterQuery = '') {
     tableHost.replaceChildren(
       createTable(
         ['Tool Name', 'Description', 'Scope / Status', 'Action'],
-        filtered.map((t) => {
-          const access = classifyToolAccess(t, latestHealth?.grantedScopes);
+        filtered.map((tool) => {
+          const access = classifyToolAccess(tool, latestHealth?.grantedScopes);
           const runBtn = createEl('button', {
             className: 'btn btn-secondary btn-small',
             text: t('ui.runTool'),
             attrs: { type: 'button' },
           });
-          runBtn.addEventListener('click', () => openMcpToolRunner(t));
+          runBtn.addEventListener('click', () => openMcpToolRunner(tool));
           return [
-            t.name,
-            t.description || '',
+            tool.name,
+            tool.description || '',
             createEl('span', { className: access.badgeClass, text: access.label }),
             runBtn,
           ];
