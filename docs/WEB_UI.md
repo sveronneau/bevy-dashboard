@@ -23,21 +23,22 @@ flowchart TD
     GateCheck -->|"Ready"| Workspace
 
     subgraph Workspace["Main Dashboard Workspace"]
-        Header["Sticky Header Badges: #badge-community, #badge-chapter, #badge-auth"]
+        Header["Sticky .top-chrome: Header Badges (#badge-community, #badge-chapter, #badge-auth) & Banners"]
         Hero["Hero Banner (Quick CTAs: Reports, Connect, Compact Toggle)"]
 
         subgraph TabBar["4 Top-Level Tabs (hash tab=public, mcp, reports, auth)"]
-            TabPublic["Tab 1: Public Explorer (#panel-public) — Chapters, Events, Event Snapshot & Co-hosts"]
-            TabMcp["Tab 2: Organizer Assistant MCP (#panel-mcp) — Tools, Result Card, 8 Workflow Cards, Organizer REST Card"]
+            TabPublic["Tab 1: Public Explorer (#panel-public) — Chapters, Paginated Events, Snapshot & Co-hosts"]
+            TabMcp["Tab 2: MCP (#panel-mcp) — Tools, Result Card, 3 Groups (Events, Attendees, Chapter/Media) + REST"]
             TabReports["Tab 3: Event Reports (#panel-reports) — Scope Switcher, Event Finder, Formats (json/md/csv/html)"]
             TabAuth["Tab 4: Connection & Auth (#panel-auth) — Ad-hoc Config, RAM sessionid, OAuth Controls"]
         end
 
         subgraph ReportViews["Event Reports Output (#report-output)"]
-            SubForecast["Subtab 1: Forecast & Strategy (SVG Trajectory & What-If Simulator)"]
-            SubRevenue["Subtab 2: Revenue & Discounts (SVG Progress Bars & Orders)"]
-            SubTiers["Subtab 3: Tiers & Promo Codes (Mix Bars & Search Filter)"]
-            SubDetails["Subtab 4: Event Details & Program (Metadata, Speakers, Raw JSON)"]
+            SubForecast["Paid Subtab 1: Forecast & Strategy (SVG Trajectory & Live What-If Simulator)"]
+            SubRevenue["Paid Subtab 2: Revenue & Discounts (SVG Progress Bars & Orders)"]
+            SubTiers["Paid Subtab 3: Tiers & Promo Codes (Mix Bars & Search Filter)"]
+            SubDetails["Paid Subtab 4: Event Details & Program (Metadata, Speakers, Raw JSON)"]
+            FreeView["Free Event View (3 Subtabs: Attendance, Program & Readiness, Partners & Details)"]
             ChapterView["Chapter Rollup View (Post-load Year Filter Pills & Drill-down)"]
             HtmlPreview["Safe HTML Preview (DOMParser Allowlist + Open in New Tab)"]
         end
@@ -88,9 +89,9 @@ Signing out (`#btn-gate-logout` or `#btn-auth-logout`) clears tokens and `bevy_m
 
 The Web Organizer Dashboard uses a design system inspired by `https://developers.google.com/program` and `https://gdg.community.dev/`, implemented with pure CSS variables and zero third-party frameworks or CDNs:
 
-- **Top Brand Accent & Sticky Header**:
+- **Top Brand Accent & Sticky `.top-chrome`**:
   - `.google-accent-bar` renders a 4px four-color Google gradient bar (`#4285f4`, `#ea4335`, `#fbbc04`, `#34a853`) across the top edge.
-  - `.site-header` is sticky (`position: sticky; top: 0`) with a translucent frosted background (`backdrop-filter: blur(12px)`), the GDG bracket `.brand-logo` SVG, title/subtitle, and live connection badges.
+  - `.top-chrome` wraps `.site-header` (frosted translucent background, GDG bracket `.brand-logo` SVG, live badges, theme/language toggles) and `.banner-region` together as a single sticky bar on `>= 48rem` (static on mobile), paired with `scroll-padding-top: 9rem` on `html` and `scroll-margin-top: 9rem` on cards/anchors so keyboard focus is never hidden behind sticky chrome.
 - **Hero Banner & Quick CTAs**:
   - `.hero-banner` combines a subtle multi-radial Google-tinted backdrop, `.hero-eyebrow` pill (`GDG & Bevy Organizer Suite`), editorial headline/subtitle, `.hero-graphic` trajectory SVG illustration, and three action buttons:
     - `#hero-btn-reports`: Activates `#tab-reports` and focuses `#report-event-search-query`.
@@ -100,11 +101,13 @@ The Web Organizer Dashboard uses a design system inspired by `https://developers
   - **Single-Row Glassmorphic Topbar**: Deep obsidian dark palette (`#0d1117` / `#161b22` with hairline borders) and airy light palette (`#f6f8fa` / `#ffffff`); `#badge-community` hides compactly below `64rem`, `#badge-chapter` uses tonal blue (`.badge-chapter-active`) with a `Ctrl+K` / `Cmd+K` quick-switch shortcut, and mobile (`<48rem`) uses a non-sticky header to maximize above-the-fold space.
   - **Clean 4-Column Mobile Tabs**: Single tonal active pill indicator (zero double underline) that switches to a 4-column equal-width grid below `48rem` (zero horizontal scrollbar or mid-word clipping).
   - **Bento Public Explorer & Paginated Events**: Full-width **Public Events** card on top with client-side pagination (`20`/page + **Show All**) inside a sticky-header scrollable container (`.table-scroll-cap`), paired with balanced 2-column **Chapters Directory** and **Event Snapshot** cards underneath.
-  - **Auto-Dismiss Status Toasts & Step 2 Skip**: Success banners auto-dismiss after `4.5s` (paused on hover), error banners stay sticky until dismissed, and **Onboarding Step 2** includes **Skip for now** (`#btn-gate-chapter-skip`) so signed-in users can jump straight to Public Explorer or Event Reports.
+  - **Auto-Dismiss Status Toasts & Step 2 Skip**: Success banners auto-dismiss after `4.5s` (`7s` for longer messages, paused on hover/focus and resumed on leave), error banners stay sticky until dismissed, and **Onboarding Step 2** includes **Skip for now** (`#btn-gate-chapter-skip`) so signed-in users can jump straight to Public Explorer or Event Reports.
+  - **Grouped MCP Workflows & Technical Popovers**: `#panel-mcp` splits Workflows 1–10 into 3 focused `<details class="mcp-group">` sections (**Events** open by default, **Attendees & Moderation** collapsed, **Chapter & Media** collapsed) plus a collapsed **Advanced Organizer REST** group; technical endpoint/scope notes live behind `24×24px` (`44×44px` touch) `<details class="info-tip">` `(i)` popovers that close on outside click or `Escape`, and `scroll-padding-top` prevents sticky `.top-chrome` from obscuring keyboard focus.
 
 - **Google Color Tokens, Dark-Default Theme & Typography**:
   - Defaults to **Dark Mode** (`<html lang="en" data-theme="dark">`) with a header toggle (`#btn-theme-toggle`) switching between dark and light palettes (`:root[data-theme="dark"]` / `:root[data-theme="light"]`, persisted in `localStorage` as `bevy_manager_theme`).
-  - Includes an **English (default) / French** header language switcher (`#btn-lang-en` / `#btn-lang-fr` backed by `src/web/public/modules/i18n.js`, persisted in `localStorage` as `bevy_manager_lang`) using safe `textContent` / `setAttribute` updates only.
+  - **Unified Design Tokens & KPI Cards**: Typography (`--text-*`), spacing (`--space-*`), border radii (`--radius*`), and theme glows live inside `:root` / `:root[data-theme="light"]` (zero hex or `rgba()` outside `:root`; `51/51` `gap`s, `50/50` `border-radius`, and `49/51` `font-size` rules consume tokens). Both Single Event and Chapter Rollup reports share unified `.kpi-grid` / `.kpi-card` styling; Organizer REST uses `.eyebrow-rest` and playbook copy uses `.playbook-impact`.
+  - **English (default) / French (`fr-CA`) Main UI**: `#btn-lang-en` / `#btn-lang-fr` (`min-height: 1.5rem` = `24px`, `44px` on `pointer: coarse`) backed by **`470` EN/FR keys** in `src/web/public/modules/i18n.js` (`localStorage` `bevy_manager_lang`). Toggling languages dynamically updates header badges, `#panel-public` starter cards, `#panel-auth`'s OAuth status summary, placeholders, toasts, and confirmations via `textContent` / `setAttribute` only. Generated report output bodies stay English.
   - Light and dark palettes define `--g-blue`, `--g-green`, `--g-yellow`, `--g-red`, `--bg`, `--surface`, `--surface-alt`, `--tonal-bg`, `--ok-*`, `--warn-*`, `--err-*`.
   - Font stack prioritizes `"Google Sans Text"`, `"Google Sans"`, and system sans-serif fonts; numeric tables, KPI values, and report metrics enable `font-variant-numeric: tabular-nums`.
   - Cards include `.card-eyebrow` uppercase labels and Material 3 pill buttons (`.btn`, `.btn-primary`, `.btn-secondary`, `.btn-small`) and segmented pill tablists (`.tablist`, `.report-tablist`).
@@ -129,7 +132,7 @@ Three live status indicators sit inside `.header-badges`:
 
 ### 3.2 `window.sessionStorage` Persistence (Zero Secrets)
 
-Client-side state persists across page reloads within the browser tab via five `sessionStorage` keys (public identifiers and UI preferences only), plus two non-secret `localStorage` UI preferences (`bevy_manager_theme` = `'dark' | 'light'`, defaulting to `'dark'`; `bevy_manager_lang` = `'en' | 'fr'`, defaulting to `'en'`). Tokens and `organizerSessionId` are **never** written to browser storage:
+Client-side state persists across page reloads within the browser tab via **six** `sessionStorage` keys (public identifiers and UI preferences only), plus two non-secret `localStorage` UI preferences (`bevy_manager_theme` = `'dark' | 'light'`, defaulting to `'dark'`; `bevy_manager_lang` = `'en' | 'fr'`, defaulting to `'en'`). Tokens and `organizerSessionId` are **never** written to browser storage:
 
 | Key | Stored Shape | Purpose |
 |---|---|---|
@@ -176,16 +179,19 @@ Requires OAuth 2.1 authentication (`#badge-auth` connected):
 - **Unauthenticated Callout (`#mcp-auth-callout`)**: Displays an inline warning and **Go to Connection & Auth** button when `health.authenticated` is false.
 - **MCP Server Tools & Dynamic Tool Runner (`#btn-mcp-tools`)**: Calls `GET /api/mcp/tools`, displays granted OAuth scopes from `/api/health`, provides a live filter input, tags each tool with a scope/access badge (`Ready`, `Missing: <scope>`, or `Staff-Only`), and adds a **Run Tool** button opening `<dialog id="mcp-tool-runner-dialog" closedby="any">` with schema-driven form inputs (plus Raw JSON override) targeting `POST /api/mcp/tools/:toolName/call`. Write and destructive tools are gated through `<dialog id="confirm-action-dialog" closedby="any">`.
 - **Prominent Workflow Result Card (`#mcp-result-card`)**: Positioned directly below `MCP Server Tools` and auto-scrolled into view on completion (respecting `prefers-reduced-motion`). Renders structured DOM tables/KPIs/action buttons (quick links into Check-In, Transcripts/Recordings, Update Event/Organizer REST, Event Reports, and Moderation pre-fill) above a collapsible `<details class="raw-json-details">` Raw JSON Payload.
-- **Dedicated Workflow Cards** (each submits `POST /api/mcp/workflows/:workflow` or `GET /api/mcp/my-chapters`):
-  1. `Draft Chapter Event` (`#form-mcp-draft`) -> `draft-event` (includes `#draft-start-picker` `datetime-local` sync, **Fill Next Week (+7d)** helper, and ISO 8601 validation)
-  2. `Look Up Chapter Events` (`#form-mcp-lookup`) -> `lookup-events`
-  3. `Attendee Check-In & Attendance` (`#form-mcp-checkin` + `#btn-mcp-attendance-summary`) -> `checkin` (explicit mutual requirement cue + client-side validation requiring `attendeeId` or `registrationId` for check-in; Event ID only for summary)
-  4. `Moderation Queue` (`#form-mcp-moderation`) -> `moderation` (list queue or resolve with `approve` / `reject` / `flag`; enriched with `get_forum_moderation_counts` when available)
-  5. `Chapter Info` (`#form-mcp-chapter-info`) -> `chapter-info` (read-only when optional fields are blank; updates when any field is populated)
-  6. `Search & Virtual Transcripts` (`#form-mcp-search` -> `search`, `#btn-list-transcripts` / `#form-mcp-transcripts` -> `transcripts`)
-  7. `Update Event` (`#form-mcp-update-event` -> `update-event`, confirmed via `#confirm-action-dialog`)
-  8. `Recordings & Analytics Dashboards` (`#form-mcp-recordings` -> `recordings`, `#btn-list-analytics-dashboards` / `#form-mcp-analytics-dashboard` -> `analytics-dashboard`, plus **Get Moderation Counts** and **Get My Chapters** buttons)
-- **Authenticated Organizer REST API Card (`#form-org-rest`, `.card-org-rest`)**: Clearly separated from read-only `/api/public/*` routes; calls `/api/organizer/events/:id/*` to load tickets, discounts, and eligible co-host chapters, toggle `allows_cohosting`, and add selected or all chapters as co-hosts (all mutations confirmed via `#confirm-action-dialog`).
+- **Grouped Workflow Cards** (3 collapsible `<details class="mcp-group">` task groups, each submitting `POST /api/mcp/workflows/:workflow` or `GET /api/mcp/my-chapters`):
+  - **Events (open by default)**:
+    1. `Draft Chapter Event` (`#form-mcp-draft`) -> `draft-event` (includes `#draft-start-picker` `datetime-local` sync, **Fill Next Week (+7d)** helper, and ISO 8601 validation)
+    2. `Look Up Chapter Events` (`#form-mcp-lookup`) -> `lookup-events`
+    3. `Update Event` (`#form-mcp-update-event`) -> `update-event` (confirmed via `#confirm-action-dialog`)
+  - **Attendees & Moderation (collapsed)**:
+    4. `Attendee Check-In & Attendance` (`#form-mcp-checkin` + `#btn-mcp-attendance-summary`) -> `checkin` (requires `attendeeId` or `registrationId` for check-in; Event ID only for summary)
+    5. `Moderation Queue` (`#form-mcp-moderation`) -> `moderation` (list queue or resolve with `approve` / `reject` / `flag`, enriched with `get_forum_moderation_counts` when available)
+  - **Chapter & Media (collapsed)**:
+    6. `Chapter Info` (`#form-mcp-chapter-info`) -> `chapter-info` (read-only when optional fields are blank; note live GDG MCP exposes `get_chapters` only)
+    7. `Search & Virtual Transcripts` (`#form-mcp-search` -> `search`, `#btn-list-transcripts` / `#form-mcp-transcripts` -> `transcripts`)
+    8. `Recordings & Analytics Dashboards` (`#form-mcp-recordings` -> `recordings`, `#btn-list-analytics-dashboards` / `#form-mcp-analytics-dashboard` -> `analytics-dashboard`, plus **Get Moderation Counts** and **Get My Chapters**)
+- **Advanced Organizer REST Group (collapsed, `#form-org-rest`, `.card-org-rest`)**: Separated from read-only `/api/public/*` routes; calls `/api/organizer/events/:id/*` to load tickets, discounts, and eligible co-host chapters, toggle `allows_cohosting`, and add selected or all chapters as co-hosts (all mutations confirmed via `#confirm-action-dialog`, with technical endpoint details tucked inside a floating `(i)` popover).
 
 ### 4.3 Tab 3: Event Reports (`#tab-reports` / `#panel-reports`)
 
@@ -220,7 +226,7 @@ The dashboard automatically adapts between **Paid Events** (any tier with `price
 3. **4 Nested Accessible Subtabs** (`createNestedReportTabs` with monotonic instance-scoped IDs and count labels, `.report-tablist` with `ArrowLeft`/`ArrowRight`/`Home`/`End` navigation):
    - **Subtab 1 — `Forecast & Strategy` (`#report-subtab-<n>-forecast`)**:
      - Interactive inline `<svg>` trajectory chart (`buildForecastChartSvgNode`, styled with CSS-tokenized `.svg-*` classes for light/dark/`forced-colors` support) plotting historical cumulative registrations, Conservative/Expected/Optimistic projections, venue capacity dashed line, and the live What-If curve.
-     - **Interactive What-If Simulator** (`.simulator-panel`) with dynamic capacity slider bounds, **Reset to Baseline** button, explicit disclosure when using free-event or assumed `15.00` baseline unit pricing, and 4 live range sliders (`#sim-extra-cap`, `#sim-daily-rate`, `#sim-surge`, `#sim-price-pct`).
+     - **Interactive What-If Simulator** (`.simulator-panel`) with dynamic capacity slider bounds, **Reset to Baseline** button, explicit disclosure when using free-event or assumed `15.00` baseline unit pricing, color-coded delta KPI (`.sim-delta-pos` / `.sim-delta-neg`), polite `role="status" aria-live="polite"` summary readout for screen readers, and 4 live range sliders (`#sim-extra-cap`, `#sim-daily-rate`, `#sim-surge`, `#sim-price-pct`).
      - Capacity bottlenecks `.warnings-box`, Forecast Scenarios table, Tier-by-Tier Projections table, Weekly Trajectory Milestones table, and Priority-coded Action Strategy Playbook cards (`.playbook-card.priority-*`).
    - **Subtab 2 — `Revenue & Discounts` (`#report-subtab-<n>-revenue`)**:
      - Revenue & Tickets by Discount Rate table with inline CSS-tokenized `<svg>` progress bars (`createProgressBarSvgNode`), Revenue & Capacity by Ticket Tier table, and Order & Checkout Conversion KPI cards.

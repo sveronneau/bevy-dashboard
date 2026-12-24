@@ -170,6 +170,7 @@ function applyLanguageUi() {
   syncHeroCompactState(activeTab ? activeTab.id : 'tab-public');
   updateChapterBadge();
   if (latestHealth) {
+    renderAuthStatusSummary(latestHealth);
     badgeCommunity.textContent = latestHealth.configured
       ? t('header.badge.community.set', { url: latestHealth.communityUrl })
       : t('header.badge.community.unset');
@@ -188,6 +189,14 @@ function applyLanguageUi() {
         createEl('strong', { text: activeUrl }),
       );
     }
+  }
+  if (publicChaptersOutput && publicChaptersOutput.querySelector('[data-starter=chapters]')) {
+    publicChaptersOutput.replaceChildren();
+    renderColdStartStarters();
+  }
+  if (publicEventsOutput && publicEventsOutput.querySelector('[data-starter=events]')) {
+    publicEventsOutput.replaceChildren();
+    renderColdStartStarters();
   }
   if (typeof syncReportScopeUi === 'function' && typeof reportScopeSelect !== 'undefined' && reportScopeSelect) {
     syncReportScopeUi();
@@ -306,7 +315,7 @@ async function runGateChapterSearch({ query = '', triggerEl = null, silent = fal
             rows.map((ch) => {
               const selectBtn = createEl('button', {
                 className: 'btn btn-primary btn-small',
-                text: 'Select',
+                text: t('ui.select'),
                 attrs: { type: 'button' },
               });
               selectBtn.addEventListener('click', () => {
@@ -324,7 +333,7 @@ async function runGateChapterSearch({ query = '', triggerEl = null, silent = fal
                 if (typeof loadPublicEvents === 'function') {
                   void loadPublicEvents({ chapter: getPublicChapterValue(sessionChapter), triggerEl: null });
                 }
-                showStatus(`Welcome! Active chapter set to "${ch.title || ch.id}" (${ch.id}).`);
+                showStatus(t('toast.welcomeChapterId', { label: ch.title || ch.id, id: ch.id }));
               });
               const locationStr = [ch.city, ch.state, ch.country].filter(Boolean).join(', ');
               if (isMembership) {
@@ -375,7 +384,7 @@ async function runGateChapterSearch({ query = '', triggerEl = null, silent = fal
       const results = Array.isArray(data.results) ? data.results : [];
       if (results.length === 0) {
         gateChapterResults.replaceChildren(
-          createEl('p', { className: 'muted', text: 'No matching chapters found. You can still enter your chapter slug or ID above.' }),
+          createEl('p', { className: 'muted', text: t('ui.noMatchingChapters') }),
         );
         return;
       }
@@ -1008,6 +1017,24 @@ function populateConfigForm(cfg, health) {
   cfgAllowInsecureHttp.checked = Boolean(cfg.allowInsecureHttp);
 }
 
+function renderAuthStatusSummary(health) {
+  if (!authStatusSummary || !health) return;
+  const grantedScopesList = Array.isArray(health.grantedScopes) ? health.grantedScopes : [];
+  authStatusSummary.replaceChildren(
+    createKeyValueTable(
+      [
+        [t('auth.status.configured'), health.configured ? t('auth.status.yes') : t('auth.status.no')],
+        [t('auth.status.communityUrl'), createSafeLink(health.communityUrl, health.communityUrl || t('auth.status.notConfigured'))],
+        [t('auth.status.mcpEndpoint'), health.mcpEndpoint || 'Auto-discovered on login'],
+        [t('auth.status.authenticated'), health.authenticated ? t('auth.status.yes') : t('auth.status.no')],
+        [t('auth.status.scopes'), grantedScopesList.length > 0 ? grantedScopesList.join(', ') : health.authenticated ? t('auth.status.serverDefault') : t('auth.status.none')],
+        [t('auth.status.orgSession'), health.hasOrganizerSession ? t('auth.status.activeRam') : t('auth.status.notConfigured')],
+        [t('auth.status.redirectUri'), health.redirectUri || 'N/A'],
+      ],
+      'Authentication status table',
+    ),
+  );
+}
 function renderHealthAndConfig(health, cfg) {
   latestHealth = health;
   badgeCommunity.textContent = health.configured
@@ -1045,21 +1072,7 @@ function renderHealthAndConfig(health, cfg) {
     }
   }
 
-  const grantedScopesList = Array.isArray(health.grantedScopes) ? health.grantedScopes : [];
-  authStatusSummary.replaceChildren(
-    createKeyValueTable(
-      [
-        ['Configured', health.configured ? 'Yes' : 'No'],
-        ['Community URL', createSafeLink(health.communityUrl, health.communityUrl || 'Not configured')],
-        ['MCP Endpoint', health.mcpEndpoint || 'Auto-discovered on login'],
-        ['Authenticated', health.authenticated ? 'Yes' : 'No'],
-        ['Granted OAuth Scopes', grantedScopesList.length > 0 ? grantedScopesList.join(', ') : health.authenticated ? 'Server default' : 'None'],
-        ['Organizer Session', health.hasOrganizerSession ? 'Active (server RAM)' : 'Not configured'],
-        ['OAuth Callback URI', health.redirectUri || 'N/A'],
-      ],
-      'Authentication status table',
-    ),
-  );
+  renderAuthStatusSummary(health);
 
   configSummary.replaceChildren(
     createKeyValueTable(
@@ -1143,7 +1156,7 @@ if (btnGateOauthLogin) {
           );
         } else {
           gateAuthStatus.replaceChildren(
-            createEl('span', { className: 'banner-text', text: 'Popup blocked. Continue sign-in here: ' }),
+            createEl('span', { className: 'banner-text', text: t('ui.popupBlocked') }),
           );
           gateAuthStatus.lastChild.appendChild(createSafeLink(safeAuthUrl, 'Complete Bevy OAuth Sign-In'));
           gateAuthStatus.hidden = false;
@@ -1175,7 +1188,7 @@ if (formGateCallback) {
         if (gateCallbackUrl) gateCallbackUrl.value = '';
         formGateCallback.hidden = true;
         await refreshHealthAndConfig();
-        showStatus('Signed in via Bevy OAuth! Select your chapter to continue.');
+        showStatus(t('toast.oauthSignedIn'));
       } catch (err) {
         setGateBanner(gateAuthError, err.message);
       }
@@ -1216,7 +1229,7 @@ if (btnGateSkipPublic) {
       }
       writeGateSkipPublic(true);
       syncOnboardingGate();
-      showStatus('Continuing in public read-only mode. Sign in via Connection & Auth anytime for MCP workflows.');
+      showStatus(t('toast.publicMode'));
     });
   });
 }
@@ -1271,7 +1284,7 @@ if (formGateChapter) {
       await resolveSessionChapterMetadata(val);
       syncOnboardingGate();
       const label = (sessionChapter && (sessionChapter.title || sessionChapter.slug || sessionChapter.id)) || val;
-      showStatus(`Welcome! Active chapter set to "${label}".`);
+      showStatus(t('toast.welcomeChapter', { label }));
     });
   });
 }
@@ -1373,7 +1386,7 @@ if (btnChapterPickerClear) {
     setSessionChapter(null, { force: true });
     chapterPickerInput.value = '';
     chapterPickerDialog.close();
-    showStatus('Cleared active session chapter.');
+    showStatus(t('toast.clearedChapter'));
   });
 }
 
@@ -1395,7 +1408,7 @@ if (formChapterPicker) {
     if (!val) {
       setSessionChapter(null, { force: true });
       chapterPickerDialog.close();
-      showStatus('Cleared active session chapter.');
+      showStatus(t('toast.clearedChapter'));
       return;
     }
     const submitBtn = event.submitter || formChapterPicker.querySelector('button[type="submit"]');
@@ -1404,7 +1417,7 @@ if (formChapterPicker) {
       await resolveSessionChapterMetadata(val);
       chapterPickerDialog.close();
       const label = sessionChapter && (sessionChapter.title || sessionChapter.slug || sessionChapter.id) || val;
-      showStatus(`Active session chapter set to "${label}".`);
+      showStatus(t('toast.setChapter', { label }));
     });
   });
 }
@@ -1420,7 +1433,7 @@ if (btnChapterPickerSearch) {
         const data = await fetchJsonApi(`/api/public/chapters${qs.toString() ? `?${qs.toString()}` : ''}`);
         const results = Array.isArray(data.results) ? data.results : [];
         if (results.length === 0) {
-          chapterPickerResults.replaceChildren(createEl('p', { className: 'muted', text: 'No chapters found.' }));
+          chapterPickerResults.replaceChildren(createEl('p', { className: 'muted', text: t('ui.noChaptersFound') }));
           return;
         }
         chapterPickerResults.replaceChildren(
@@ -1429,7 +1442,7 @@ if (btnChapterPickerSearch) {
             results.map((ch) => {
               const selectBtn = createEl('button', {
                 className: 'btn btn-primary btn-small',
-                text: 'Select',
+                text: t('ui.select'),
                 attrs: { type: 'button' },
               });
               selectBtn.addEventListener('click', () => {
@@ -1443,7 +1456,7 @@ if (btnChapterPickerSearch) {
                   { force: true },
                 );
                 chapterPickerDialog.close();
-                showStatus(`Active session chapter set to "${ch.title || ch.id}" (${ch.id}).`);
+                showStatus(t('toast.setChapterId', { label: ch.title || ch.id, id: ch.id }));
               });
               return [
                 ch.id,
@@ -1574,7 +1587,7 @@ if (btnCfgClearSession) {
           cfgOrganizerSession.value = '';
         }
         renderHealthAndConfig(result.health, result.config);
-        showStatus('Cleared server-side organizer session cookie from RAM.');
+        showStatus(t('toast.clearedCookie'));
       } catch (err) {
         showError(err.message);
       }
@@ -1613,7 +1626,7 @@ btnAuthRefresh.addEventListener('click', async () => {
   await withBusyAction(btnAuthRefresh, async () => {
     clearBanners();
     await refreshHealthAndConfig();
-    showStatus('Connection status refreshed.');
+    showStatus(t('toast.statusRefreshed'));
   });
 });
 
@@ -1628,12 +1641,12 @@ btnAuthLogin.addEventListener('click', async () => {
         throw new Error('Server returned an unsafe or invalid OAuth authorizationUrl.');
       }
       pendingOAuthRefreshAt = Date.now();
-      showStatus('Opening Bevy OAuth authorization URL. Status will refresh automatically when you return.');
+      showStatus(t('toast.oauthOpening'));
       const popup = window.open(safeAuthUrl, '_blank', 'noopener,noreferrer');
       if (!popup) {
         const link = createSafeLink(safeAuthUrl, 'Complete OAuth Sign-In');
         authStatusSummary.appendChild(
-          createEl('p', { text: 'If the sign-in tab did not open automatically, continue here: ' }),
+          createEl('p', { text: t('ui.oauthTabFallback') }),
         );
         authStatusSummary.lastChild.appendChild(link);
       }
@@ -1735,7 +1748,8 @@ function renderColdStartStarters() {
     publicChaptersOutput.replaceChildren(
       createEl('p', {
         className: 'muted',
-        text: `Use the search box above to browse chapters on ${latestHealth.communityUrl}.`,
+        text: t('ui.starterChapters', { url: latestHealth.communityUrl }),
+        attrs: { 'data-starter': 'chapters' },
       }),
     );
   }
@@ -1744,11 +1758,11 @@ function renderColdStartStarters() {
     if (chapterVal) {
       void loadPublicEvents({ chapter: chapterVal, triggerEl: null });
     } else {
-      const box = createEl('div', { className: 'starter-box' });
-      box.appendChild(createEl('p', { className: 'muted', text: 'Search by chapter or load recent community events.' }));
+      const box = createEl('div', { className: 'starter-box', attrs: { 'data-starter': 'events' } });
+      box.appendChild(createEl('p', { className: 'muted', text: t('ui.starterEvents') }));
       const btn = createEl('button', {
         className: 'btn btn-secondary btn-small',
-        text: 'Load Recent Events',
+        text: t('ui.loadRecentEvents'),
         attrs: { type: 'button' },
       });
       btn.addEventListener('click', () => {
@@ -1768,12 +1782,12 @@ function renderEventSnapshot(snapshot) {
   const actionRow = createEl('div', { className: 'form-actions' });
   const openReportBtn = createEl('button', {
     className: 'btn btn-primary btn-small',
-    text: 'Open in Event Reports',
+    text: t('ui.openInReports'),
     attrs: { type: 'button' },
   });
   openReportBtn.addEventListener('click', () => {
     openEventInReports({ id: ev.id, title: ev.title || '', startDate: ev.startDate || '' }, false);
-    showStatus(`Loaded event "${ev.title || ev.id}" (ID ${ev.id}) into Event Reports.`);
+    showStatus(t('toast.loadedEventReport', { label: ev.title || ev.id, id: ev.id }));
   });
   actionRow.appendChild(openReportBtn);
   nodes.push(actionRow);
@@ -1799,7 +1813,7 @@ function renderEventSnapshot(snapshot) {
   );
 
   if (snapshot.chapter) {
-    nodes.push(createEl('h3', { text: 'Chapter' }));
+    nodes.push(createEl('h3', { text: t('ui.chapter') }));
     const chRows = [
       ['Chapter ID', snapshot.chapter.id],
       ['Title', snapshot.chapter.title],
@@ -1812,7 +1826,7 @@ function renderEventSnapshot(snapshot) {
     nodes.push(createKeyValueTable(chRows));
   }
 
-  nodes.push(createEl('h3', { text: `Speakers (${snapshot.speakers.length})` }));
+  nodes.push(createEl('h3', { text: t('ui.speakersCount', { count: snapshot.speakers.length }) }));
   if (snapshot.speakers.length > 0) {
     nodes.push(
       createTable(
@@ -1827,10 +1841,10 @@ function renderEventSnapshot(snapshot) {
       ),
     );
   } else {
-    nodes.push(createEl('p', { className: 'muted', text: 'No public speaker records available.' }));
+    nodes.push(createEl('p', { className: 'muted', text: t('ui.noPublicSpeakers') }));
   }
 
-  nodes.push(createEl('h3', { text: `Agenda (${snapshot.agenda.length})` }));
+  nodes.push(createEl('h3', { text: t('ui.agendaCount', { count: snapshot.agenda.length }) }));
   if (snapshot.agenda.length > 0) {
     nodes.push(
       createTable(
@@ -1845,10 +1859,10 @@ function renderEventSnapshot(snapshot) {
       ),
     );
   } else {
-    nodes.push(createEl('p', { className: 'muted', text: 'No public agenda items available.' }));
+    nodes.push(createEl('p', { className: 'muted', text: t('ui.noPublicAgenda') }));
   }
 
-  nodes.push(createEl('h3', { text: `Co-hosted Chapters (${snapshot.cohostedEvents.length})` }));
+  nodes.push(createEl('h3', { text: t('ui.cohostedCount', { count: snapshot.cohostedEvents.length }) }));
   if (snapshot.cohostedEvents.length > 0) {
     nodes.push(
       createTable(
@@ -1862,12 +1876,12 @@ function renderEventSnapshot(snapshot) {
       ),
     );
   } else {
-    nodes.push(createEl('p', { className: 'muted', text: 'No co-hosted chapters.' }));
+    nodes.push(createEl('p', { className: 'muted', text: t('ui.noCohostedChapters') }));
   }
 
   if (Array.isArray(snapshot.warnings) && snapshot.warnings.length > 0) {
     const warnBox = createEl('div', { className: 'warnings-box' });
-    warnBox.appendChild(createEl('strong', { text: 'Warnings:' }));
+    warnBox.appendChild(createEl('strong', { text: t('ui.warnings') }));
     const ul = createEl('ul');
     for (const w of snapshot.warnings) {
       ul.appendChild(createEl('li', { text: w }));
@@ -1894,7 +1908,7 @@ formPublicChapters.addEventListener('submit', async (event) => {
       const querySuffix = qs.toString() ? `?${qs.toString()}` : '';
       const data = await fetchJsonApi(`/api/public/chapters${querySuffix}`);
       if (!data.results || data.results.length === 0) {
-        publicChaptersOutput.replaceChildren(createEl('p', { className: 'muted', text: 'No chapters found.' }));
+        publicChaptersOutput.replaceChildren(createEl('p', { className: 'muted', text: t('ui.noChaptersFound') }));
         return;
       }
       publicChaptersOutput.replaceChildren(
@@ -1916,7 +1930,7 @@ formPublicChapters.addEventListener('submit', async (event) => {
                 },
                 { force: true },
               );
-              showStatus(`Active session chapter set to "${ch.title || ch.id}".`);
+              showStatus(t('toast.setChapter', { label: ch.title || ch.id }));
             });
             return [
               ch.id,
@@ -1929,7 +1943,7 @@ formPublicChapters.addEventListener('submit', async (event) => {
           'Public chapters directory table',
         ),
       );
-      showStatus(`Loaded ${data.results.length} public chapter(s).`);
+      showStatus(t('toast.loadedPublicChapters', { count: data.results.length }));
     } catch (err) {
       showError(err.message);
     }
@@ -1953,7 +1967,7 @@ async function loadPublicEvents({ chapter = '', status = '', search = '', cohost
         : '/api/public/events';
       const data = await fetchJsonApi(`${basePath}${qs.toString() ? `?${qs.toString()}` : ''}`);
       if (!data.results || data.results.length === 0) {
-        publicEventsOutput.replaceChildren(createEl('p', { className: 'muted', text: 'No public events found.' }));
+        publicEventsOutput.replaceChildren(createEl('p', { className: 'muted', text: t('ui.noPublicEvents') }));
         return;
       }
 
@@ -1997,7 +2011,7 @@ async function loadPublicEvents({ chapter = '', status = '', search = '', cohost
             });
             reportBtn.addEventListener('click', () => {
               openEventInReports({ id: ev.id, title: ev.title || '', startDate: ev.startDate || '' }, false);
-              showStatus(`Loaded event "${ev.title || ev.id}" (ID ${ev.id}) into Event Reports.`);
+              showStatus(t('toast.loadedEventReport', { label: ev.title || ev.id, id: ev.id }));
             });
             actionsWrap.appendChild(inspectBtn);
             actionsWrap.appendChild(reportBtn);
@@ -2073,13 +2087,13 @@ async function loadPublicEvents({ chapter = '', status = '', search = '', cohost
 
       renderPublicEventsPage();
       if (triggerEl) {
-        showStatus(`Loaded ${data.results.length} public event(s).`);
+        showStatus(t('toast.loadedPublicEvents', { count: data.results.length }));
       }
     } catch (err) {
       if (triggerEl) {
         showError(err.message);
       } else {
-        publicEventsOutput.replaceChildren(createEl('p', { className: 'muted', text: `Unable to auto-load events: ${err.message}` }));
+        publicEventsOutput.replaceChildren(createEl('p', { className: 'muted', text: t('ui.unableAutoLoad', { err: err.message }) }));
       }
     }
   });
@@ -2109,7 +2123,7 @@ formPublicEventDetail.addEventListener('submit', async (event) => {
       const eventId = document.getElementById('public-event-id').value.trim();
       const snapshot = await fetchJsonApi(`/api/public/events/${encodeURIComponent(eventId)}`);
       publicEventDetailOutput.replaceChildren(...renderEventSnapshot(snapshot));
-      showStatus(`Loaded snapshot for event ${snapshot.event.id}.`);
+      showStatus(t('toast.loadedSnapshot', { id: snapshot.event.id }));
     } catch (err) {
       showError(err.message);
     }
@@ -2128,7 +2142,7 @@ btnPublicCohosts.addEventListener('click', async () => {
       const data = await fetchJsonApi(`/api/public/events/${encodeURIComponent(eventId)}/cohosts`);
       if (!data.results || data.results.length === 0) {
         publicEventDetailOutput.replaceChildren(
-          createEl('p', { className: 'muted', text: `No co-hosted chapters found for event ${eventId}.` }),
+          createEl('p', { className: 'muted', text: t('ui.noCohostedForEvent', { eventId }) }),
         );
         return;
       }
@@ -2145,7 +2159,7 @@ btnPublicCohosts.addEventListener('click', async () => {
           'Co-hosted chapters table',
         ),
       );
-      showStatus(`Loaded ${data.results.length} co-hosted chapter record(s).`);
+      showStatus(t('toast.loadedCohosts', { count: data.results.length }));
     } catch (err) {
       showError(err.message);
     }
@@ -2161,28 +2175,28 @@ function createEventQuickActions(eventId, title, startDate) {
   const idStr = String(eventId);
   const checkInBtn = createEl('button', {
     className: 'btn btn-secondary btn-small',
-    text: 'Check-In',
+    text: t('ui.quickCheckIn'),
     attrs: { type: 'button' },
   });
   checkInBtn.addEventListener('click', () => {
     document.getElementById('checkin-event-id').value = idStr;
     document.getElementById('checkin-event-id').focus();
-    showStatus(`Filled Check-In Event ID with ${idStr}.`);
+    showStatus(t('toast.filledCheckIn', { id: idStr }));
   });
   const transcriptBtn = createEl('button', {
     className: 'btn btn-secondary btn-small',
-    text: 'Transcripts',
+    text: t('ui.quickTranscripts'),
     attrs: { type: 'button' },
   });
   transcriptBtn.addEventListener('click', () => {
     document.getElementById('transcript-event-id').value = idStr;
     document.getElementById('recordings-event-id').value = idStr;
     document.getElementById('transcript-event-id').focus();
-    showStatus(`Filled Transcripts & Recordings Event ID with ${idStr}.`);
+    showStatus(t('toast.filledTranscripts', { id: idStr }));
   });
   const orgBtn = createEl('button', {
     className: 'btn btn-secondary btn-small',
-    text: 'Organizer / Edit',
+    text: t('ui.quickOrgEdit'),
     attrs: { type: 'button' },
   });
   orgBtn.addEventListener('click', () => {
@@ -2193,11 +2207,11 @@ function createEventQuickActions(eventId, title, startDate) {
       orgEl.value = idStr;
       orgEl.focus();
     }
-    showStatus(`Filled Update Event & Organizer REST Event ID with ${idStr}.`);
+    showStatus(t('toast.filledOrgEdit', { id: idStr }));
   });
   const reportBtn = createEl('button', {
     className: 'btn btn-primary btn-small',
-    text: 'Open Report',
+    text: t('ui.openReport'),
     attrs: { type: 'button' },
   });
   reportBtn.addEventListener('click', () => {
@@ -2215,7 +2229,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
 
   if (workflowType === 'lookup-events' && payload && Array.isArray(payload.events)) {
     if (payload.events.length === 0) {
-      nodes.push(createEl('p', { className: 'muted', text: 'No matching chapter events returned.' }));
+      nodes.push(createEl('p', { className: 'muted', text: t('ui.noMatchingChapterEvents') }));
     } else {
       nodes.push(
         createTable(
@@ -2236,7 +2250,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
   } else if (workflowType === 'search' && payload && Array.isArray(payload.hits || payload.results)) {
     const hits = payload.hits || payload.results;
     if (hits.length === 0) {
-      nodes.push(createEl('p', { className: 'muted', text: 'No community search hits returned.' }));
+      nodes.push(createEl('p', { className: 'muted', text: t('ui.noCommunityHits') }));
     } else {
       nodes.push(
         createTable(
@@ -2258,7 +2272,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
     }
   } else if (workflowType === 'moderation' && payload) {
     const items = Array.isArray(payload.items) ? payload.items : Array.isArray(payload.queue) ? payload.queue : [];
-    const grid = createEl('div', { className: 'metrics-grid' });
+    const grid = createEl('div', { className: 'kpi-grid' });
     const countEntries = payload.counts
       ? [
           ['Total Awaiting', payload.counts.total ?? payload.pendingCount ?? items.length],
@@ -2268,9 +2282,9 @@ function showMcpResult(title, payload, workflowType = 'generic') {
         ]
       : [['Pending Items', payload.pendingCount ?? items.length]];
     for (const [label, value] of countEntries) {
-      const card = createEl('div', { className: 'metric-card' });
-      card.appendChild(createEl('p', { className: 'metric-label', text: label }));
-      card.appendChild(createEl('p', { className: 'metric-value', text: String(value) }));
+      const card = createEl('div', { className: 'kpi-card' });
+      card.appendChild(createEl('p', { className: 'kpi-label', text: label }));
+      card.appendChild(createEl('p', { className: 'kpi-value', text: String(value) }));
       grid.appendChild(card);
     }
     nodes.push(grid);
@@ -2292,7 +2306,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
                 document.getElementById('mod-item-id').value = String(itemId);
                 document.getElementById('mod-decision').value = decision;
                 document.getElementById('mod-decision').focus();
-                showStatus(`Pre-filled moderation decision "${decision}" for item ${itemId}. Click Run Moderation Action to submit.`);
+                showStatus(t('toast.prefilledMod', { decision, id: itemId }));
               });
               group.appendChild(btn);
             }
@@ -2308,7 +2322,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
       );
     }
   } else if (workflowType === 'checkin-summary' && payload) {
-    const grid = createEl('div', { className: 'metrics-grid' });
+    const grid = createEl('div', { className: 'kpi-grid' });
     const summaryPairs = [
       ['Registered', payload.registeredCount ?? payload.totalRegistered ?? 'N/A'],
       ['Checked In', payload.checkedInCount ?? payload.totalCheckedIn ?? 'N/A'],
@@ -2323,15 +2337,15 @@ function showMcpResult(title, payload, workflowType = 'generic') {
       ['No-Shows', payload.noShowCount ?? 'N/A'],
     ];
     for (const [label, val] of summaryPairs) {
-      const card = createEl('div', { className: 'metric-card' });
-      card.appendChild(createEl('p', { className: 'metric-label', text: label }));
-      card.appendChild(createEl('p', { className: 'metric-value', text: String(val) }));
+      const card = createEl('div', { className: 'kpi-card' });
+      card.appendChild(createEl('p', { className: 'kpi-label', text: label }));
+      card.appendChild(createEl('p', { className: 'kpi-value', text: String(val) }));
       grid.appendChild(card);
     }
     nodes.push(grid);
   } else if (workflowType === 'transcripts-list' && payload && Array.isArray(payload.transcripts)) {
     if (payload.transcripts.length === 0) {
-      nodes.push(createEl('p', { className: 'muted', text: 'No transcripts available for this event.' }));
+      nodes.push(createEl('p', { className: 'muted', text: t('ui.noTranscripts') }));
     } else {
       nodes.push(
         createTable(
@@ -2340,13 +2354,13 @@ function showMcpResult(title, payload, workflowType = 'generic') {
             const trId = tr.id ?? tr.transcriptId ?? '';
             const selBtn = createEl('button', {
               className: 'btn btn-secondary btn-small',
-              text: 'Select ID',
+              text: t('ui.selectId'),
               attrs: { type: 'button' },
             });
             selBtn.addEventListener('click', () => {
               document.getElementById('transcript-id').value = String(trId);
               document.getElementById('transcript-id').focus();
-              showStatus(`Selected transcript ID ${trId}.`);
+              showStatus(t('toast.selectedTranscript', { id: trId }));
             });
             return [trId, tr.title || tr.sessionTitle || 'Transcript', tr.duration || 'N/A', trId ? selBtn : 'N/A'];
           }),
@@ -2359,7 +2373,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
       nodes.push(createEl('p', { text: payload.summary }));
     }
     if (Array.isArray(payload.keyTakeaways) && payload.keyTakeaways.length > 0) {
-      nodes.push(createEl('h4', { text: 'Key Takeaways' }));
+      nodes.push(createEl('h4', { text: t('ui.keyTakeaways') }));
       const ul = createEl('ul');
       for (const item of payload.keyTakeaways) {
         ul.appendChild(createEl('li', { text: String(item) }));
@@ -2367,7 +2381,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
       nodes.push(ul);
     }
     if (Array.isArray(payload.actionItems) && payload.actionItems.length > 0) {
-      nodes.push(createEl('h4', { text: 'Action Items' }));
+      nodes.push(createEl('h4', { text: t('ui.actionItems') }));
       const ul = createEl('ul');
       for (const item of payload.actionItems) {
         ul.appendChild(createEl('li', { text: String(item) }));
@@ -2376,7 +2390,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
     }
   } else if (workflowType === 'my-chapters' && payload && Array.isArray(payload.chapters)) {
     if (payload.chapters.length === 0) {
-      nodes.push(createEl('p', { className: 'muted', text: 'No organized chapters returned by get_my_chapters.' }));
+      nodes.push(createEl('p', { className: 'muted', text: t('ui.noOrganizedChapters') }));
     } else {
       nodes.push(
         createTable(
@@ -2384,7 +2398,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
           payload.chapters.map((ch) => {
             const setBtn = createEl('button', {
               className: 'btn btn-primary btn-small',
-              text: 'Set Active',
+              text: t('ui.setActive'),
               attrs: { type: 'button' },
             });
             setBtn.addEventListener('click', () => {
@@ -2392,7 +2406,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
                 { id: String(ch.id), slug: ch.slug || '', title: ch.title || '', input: ch.slug || String(ch.id) },
                 { force: true },
               );
-              showStatus(`Active session chapter set to "${ch.title || ch.id}".`);
+              showStatus(t('toast.setChapter', { label: ch.title || ch.id }));
             });
             const roleBadge = createEl('span', {
               className: ch.isLead ? 'role-badge role-badge-lead' : 'role-badge',
@@ -2406,7 +2420,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
     }
   } else if (workflowType === 'recordings' && payload && Array.isArray(payload.recordings)) {
     if (payload.recordings.length === 0) {
-      nodes.push(createEl('p', { className: 'muted', text: 'No cloud recordings returned for this event.' }));
+      nodes.push(createEl('p', { className: 'muted', text: t('ui.noRecordings') }));
     } else {
       nodes.push(
         createTable(
@@ -2424,7 +2438,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
     }
   } else if (workflowType === 'analytics-dashboards-list' && payload && Array.isArray(payload.dashboards)) {
     if (payload.dashboards.length === 0) {
-      nodes.push(createEl('p', { className: 'muted', text: 'No analytics dashboards available.' }));
+      nodes.push(createEl('p', { className: 'muted', text: t('ui.noDashboards') }));
     } else {
       nodes.push(
         createTable(
@@ -2433,7 +2447,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
             const ref = d.slug || d.id || '';
             const openBtn = createEl('button', {
               className: 'btn btn-secondary btn-small',
-              text: 'Select Dashboard',
+              text: t('ui.selectDashboard'),
               attrs: { type: 'button' },
             });
             openBtn.addEventListener('click', () => {
@@ -2442,7 +2456,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
                 inputEl.value = String(ref);
                 inputEl.focus();
               }
-              showStatus(`Selected analytics dashboard "${ref}". Click Fetch Dashboard Rows to inspect.`);
+              showStatus(t('toast.selectedDashboard', { ref }));
             });
             return [ref || 'N/A', d.title || '', d.summary || '', ref ? openBtn : 'N/A'];
           }),
@@ -2452,7 +2466,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
     }
   } else if (workflowType === 'analytics-dashboard' && payload && Array.isArray(payload.rows)) {
     if (payload.rows.length === 0) {
-      nodes.push(createEl('p', { className: 'muted', text: `No rows returned for dashboard "${payload.dashboard}".` }));
+      nodes.push(createEl('p', { className: 'muted', text: `${t('ui.noDashboardRows')}"${payload.dashboard}".` }));
     } else {
       const cols = Array.isArray(payload.columns) && payload.columns.length > 0
         ? payload.columns
@@ -2470,22 +2484,22 @@ function showMcpResult(title, payload, workflowType = 'generic') {
       );
     }
   } else if (workflowType === 'moderation-counts' && payload) {
-    const grid = createEl('div', { className: 'metrics-grid' });
+    const grid = createEl('div', { className: 'kpi-grid' });
     for (const [label, value] of [
       ['Total Awaiting', payload.total ?? 0],
       ['Flagged Posts', payload.flagged ?? 0],
       ['Pending Approval', payload.pending ?? 0],
       ['Deletion Requests', payload.deletionRequests ?? 0],
     ]) {
-      const card = createEl('div', { className: 'metric-card' });
-      card.appendChild(createEl('p', { className: 'metric-label', text: label }));
-      card.appendChild(createEl('p', { className: 'metric-value', text: String(value) }));
+      const card = createEl('div', { className: 'kpi-card' });
+      card.appendChild(createEl('p', { className: 'kpi-label', text: label }));
+      card.appendChild(createEl('p', { className: 'kpi-value', text: String(value) }));
       grid.appendChild(card);
     }
     nodes.push(grid);
   } else if (workflowType === 'organizer-tickets' && payload && Array.isArray(payload.tickets)) {
     if (payload.tickets.length === 0) {
-      nodes.push(createEl('p', { className: 'muted', text: 'No tickets returned.' }));
+      nodes.push(createEl('p', { className: 'muted', text: t('ui.noTickets') }));
     } else {
       nodes.push(
         createTable(
@@ -2504,7 +2518,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
     }
   } else if (workflowType === 'organizer-discounts' && payload && Array.isArray(payload.discounts)) {
     if (payload.discounts.length === 0) {
-      nodes.push(createEl('p', { className: 'muted', text: 'No discount codes returned.' }));
+      nodes.push(createEl('p', { className: 'muted', text: t('ui.noDiscounts') }));
     } else {
       nodes.push(
         createTable(
@@ -2523,7 +2537,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
     }
   } else if (workflowType === 'organizer-cohost-candidates' && payload && Array.isArray(payload.chapters)) {
     if (payload.chapters.length === 0) {
-      nodes.push(createEl('p', { className: 'muted', text: 'No eligible co-host chapters returned.' }));
+      nodes.push(createEl('p', { className: 'muted', text: t('ui.noCohostCandidates') }));
     } else {
       nodes.push(
         createTable(
@@ -2531,7 +2545,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
           payload.chapters.map((ch) => {
             const addBtn = createEl('button', {
               className: 'btn btn-secondary btn-small',
-              text: 'Queue ID',
+              text: t('ui.queueId'),
               attrs: { type: 'button' },
             });
             addBtn.addEventListener('click', () => {
@@ -2543,7 +2557,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
                 existing.push(nextId);
               }
               inputEl.value = existing.join(', ');
-              showStatus(`Queued chapter ID ${nextId} for co-hosting.`);
+              showStatus(t('toast.queuedCohost', { id: nextId }));
             });
             return [ch.id, ch.title || ch.slug || ch.id, [ch.city, ch.state, ch.country].filter(Boolean).join(', '), addBtn];
           }),
@@ -2567,7 +2581,7 @@ function showMcpResult(title, payload, workflowType = 'generic') {
   }
 
   const rawDetails = createEl('details', { className: 'raw-json-details' });
-  rawDetails.appendChild(createEl('summary', { text: 'Raw JSON Payload' }));
+  rawDetails.appendChild(createEl('summary', { text: t('ui.rawJsonPayload') }));
   rawDetails.appendChild(
     createEl('pre', {
       className: 'code-block',
@@ -2614,7 +2628,7 @@ if (btnDraftFillNextWeek && draftStartInput) {
       draftEndInput.value = end.toISOString().replace(/\.\d{3}Z$/, 'Z');
       draftEndInput.setAttribute('aria-invalid', 'false');
     }
-    showStatus('Filled draft start/end dates with next week (18:00-20:00 UTC).');
+    showStatus(t('toast.filledNextWeek'));
   });
 }
 
@@ -2634,11 +2648,11 @@ function openMcpToolRunner(tool) {
   const access = classifyToolAccess(tool, latestHealth?.grantedScopes);
   const metaNodes = [createEl('span', { className: access.badgeClass, text: access.label })];
   if (DESTRUCTIVE_TOOL_PREFIX_RE.test(tool.name)) {
-    metaNodes.push(createEl('span', { className: 'badge badge-err', text: 'Confirmation Required' }));
+    metaNodes.push(createEl('span', { className: 'badge badge-err', text: t('ui.confirmRequired') }));
   } else if (WRITE_TOOL_PREFIX_RE.test(tool.name)) {
-    metaNodes.push(createEl('span', { className: 'badge badge-warn', text: 'Write Operation' }));
+    metaNodes.push(createEl('span', { className: 'badge badge-warn', text: t('ui.writeOp') }));
   } else {
-    metaNodes.push(createEl('span', { className: 'badge badge-neutral', text: 'Read-Only' }));
+    metaNodes.push(createEl('span', { className: 'badge badge-neutral', text: t('ui.readOnly') }));
   }
   mcpToolRunnerMeta.replaceChildren(...metaNodes);
 
@@ -2649,7 +2663,7 @@ function openMcpToolRunner(tool) {
 
   if (propEntries.length === 0) {
     mcpToolRunnerFields.replaceChildren(
-      createEl('p', { className: 'muted', text: 'This tool declares no structured input fields. Submit directly or pass Raw JSON arguments below.' }),
+      createEl('p', { className: 'muted', text: t('ui.toolNoFields') }),
     );
   } else {
     const fieldNodes = [];
@@ -2675,7 +2689,7 @@ function openMcpToolRunner(tool) {
         wrap.appendChild(createEl('label', { text: labelText, attrs: { for: inputId } }));
         const select = createEl('select', { attrs: { id: inputId, ...(isRequired ? { required: '' } : {}) } });
         if (!isRequired) {
-          select.appendChild(createEl('option', { text: '(omit)', attrs: { value: '' } }));
+          select.appendChild(createEl('option', { text: t('ui.omit'), attrs: { value: '' } }));
         }
         for (const optVal of prop.enum) {
           select.appendChild(createEl('option', { text: String(optVal), attrs: { value: String(optVal) } }));
@@ -2806,7 +2820,7 @@ if (formMcpToolRunner) {
         const data = await postJsonApi(`/api/mcp/tools/${encodeURIComponent(toolName)}/call`, { args });
         mcpToolRunnerDialog.close();
         showMcpResult(`MCP Tool: ${toolName}`, data.result, 'generic');
-        showStatus(`Executed MCP tool "${toolName}".`);
+        showStatus(t('toast.ranTool', { name: toolName }));
       } catch (err) {
         setGateBanner(mcpToolRunnerError, err.message);
       }
@@ -2819,7 +2833,7 @@ function renderDiscoveredTools(filterQuery = '') {
   const granted = (latestHealth && Array.isArray(latestHealth.grantedScopes)) ? latestHealth.grantedScopes : [];
   if (granted.length > 0) {
     const strip = createEl('div', { className: 'tool-scope-strip' });
-    strip.appendChild(createEl('strong', { text: 'Granted OAuth Scopes:' }));
+    strip.appendChild(createEl('strong', { text: t('ui.grantedScopes') }));
     for (const scope of granted) {
       strip.appendChild(createEl('span', { className: 'badge badge-ok', text: scope }));
     }
@@ -2847,30 +2861,30 @@ function renderDiscoveredTools(filterQuery = '') {
     const needle = String(q || '').trim().toLowerCase();
     const filtered = needle
       ? discoveredMcpTools.filter(
-          (t) =>
-            String(t.name || '').toLowerCase().includes(needle) ||
-            String(t.description || '').toLowerCase().includes(needle),
+          (tool) =>
+            String(tool.name || '').toLowerCase().includes(needle) ||
+            String(tool.description || '').toLowerCase().includes(needle),
         )
       : discoveredMcpTools;
     countLabel.textContent = `Showing ${filtered.length} of ${discoveredMcpTools.length} tools`;
     if (filtered.length === 0) {
-      tableHost.replaceChildren(createEl('p', { className: 'muted', text: 'No tools match your filter.' }));
+      tableHost.replaceChildren(createEl('p', { className: 'muted', text: t('ui.noToolsMatch') }));
       return;
     }
     tableHost.replaceChildren(
       createTable(
         ['Tool Name', 'Description', 'Scope / Status', 'Action'],
-        filtered.map((t) => {
-          const access = classifyToolAccess(t, latestHealth?.grantedScopes);
+        filtered.map((tool) => {
+          const access = classifyToolAccess(tool, latestHealth?.grantedScopes);
           const runBtn = createEl('button', {
             className: 'btn btn-secondary btn-small',
-            text: 'Run Tool',
+            text: t('ui.runTool'),
             attrs: { type: 'button' },
           });
-          runBtn.addEventListener('click', () => openMcpToolRunner(t));
+          runBtn.addEventListener('click', () => openMcpToolRunner(tool));
           return [
-            t.name,
-            t.description || '',
+            tool.name,
+            tool.description || '',
             createEl('span', { className: access.badgeClass, text: access.label }),
             runBtn,
           ];
@@ -2893,11 +2907,11 @@ btnMcpTools.addEventListener('click', async () => {
       const data = await fetchJsonApi('/api/mcp/tools');
       discoveredMcpTools = Array.isArray(data.tools) ? data.tools : [];
       if (discoveredMcpTools.length === 0) {
-        mcpToolsOutput.replaceChildren(createEl('p', { className: 'muted', text: 'No MCP tools returned.' }));
+        mcpToolsOutput.replaceChildren(createEl('p', { className: 'muted', text: t('ui.noMcpTools') }));
         return;
       }
       renderDiscoveredTools('');
-      showStatus(`Discovered ${discoveredMcpTools.length} MCP tool(s). Click Run Tool on any row to execute it.`);
+      showStatus(t('toast.discoveredTools', { count: discoveredMcpTools.length }));
     } catch (err) {
       showError(err.message);
     }
@@ -2935,7 +2949,7 @@ formMcpDraft.addEventListener('submit', async (event) => {
         description: document.getElementById('draft-desc').value.trim() || undefined,
       });
       showMcpResult('Draft Event Result', result, 'draft-event');
-      showStatus(`Drafted event "${result.title}" (${result.status}).`);
+      showStatus(t('toast.draftedEvent', { title: result.title, status: result.status }));
     } catch (err) {
       showError(err.message);
     }
@@ -2959,7 +2973,7 @@ formMcpLookup.addEventListener('submit', async (event) => {
         limit: limitRaw ? Number(limitRaw) : undefined,
       });
       showMcpResult('Chapter Events Lookup', result, 'lookup-events');
-      showStatus(`Found ${result.events ? result.events.length : 0} chapter event(s).`);
+      showStatus(t('toast.foundChapterEvents', { count: result.events ? result.events.length : 0 }));
     } catch (err) {
       showError(err.message);
     }
@@ -2992,7 +3006,7 @@ formMcpCheckin.addEventListener('submit', async (event) => {
         checkedIn: !document.getElementById('checkin-undo').checked,
       });
       showMcpResult('Check-In Result', result, 'checkin');
-      showStatus(`Updated check-in status for event ${result.eventId}.`);
+      showStatus(t('toast.updatedCheckIn', { id: result.eventId }));
     } catch (err) {
       showError(err.message);
     }
@@ -3013,7 +3027,7 @@ btnMcpAttendanceSummary.addEventListener('click', async () => {
         action: 'summary',
       });
       showMcpResult('Attendance Summary', result, 'checkin-summary');
-      showStatus(`Loaded attendance summary for event ${eventId}.`);
+      showStatus(t('toast.loadedAttendance', { id: eventId }));
     } catch (err) {
       showError(err.message);
     }
@@ -3050,7 +3064,7 @@ formMcpModeration.addEventListener('submit', async (event) => {
         note: document.getElementById('mod-note').value.trim() || undefined,
       });
       showMcpResult('Moderation Queue Result', result, 'moderation');
-      showStatus(`Moderation queue: ${result.pendingCount} pending.`);
+      showStatus(t('toast.modQueue', { count: result.pendingCount }));
     } catch (err) {
       showError(err.message);
     }
@@ -3074,7 +3088,7 @@ formMcpChapterInfo.addEventListener('submit', async (event) => {
         description: document.getElementById('chinfo-desc').value.trim() || undefined,
       });
       showMcpResult('Chapter Info Result', result, 'chapter-info');
-      showStatus(`Loaded/updated chapter info for "${result.title}".`);
+      showStatus(t('toast.chapterInfoDone', { title: result.title }));
     } catch (err) {
       showError(err.message);
     }
@@ -3097,7 +3111,7 @@ formMcpSearch.addEventListener('submit', async (event) => {
         chapterId,
       });
       showMcpResult('Community Search Result', result, 'search');
-      showStatus(`Search returned ${result.totalCount} hit(s).`);
+      showStatus(t('toast.searchHits', { count: result.totalCount }));
     } catch (err) {
       showError(err.message);
     }
@@ -3118,7 +3132,7 @@ btnListTranscripts.addEventListener('click', async () => {
         summarize: false,
       });
       showMcpResult('Event Transcripts', result, 'transcripts-list');
-      showStatus(`Listed transcripts for event ${eventId}.`);
+      showStatus(t('toast.listedTranscripts', { id: eventId }));
     } catch (err) {
       showError(err.message);
     }
@@ -3138,7 +3152,7 @@ formMcpTranscripts.addEventListener('submit', async (event) => {
         summarize: true,
       });
       showMcpResult('Transcript Summary', result, 'transcripts-summary');
-      showStatus(`Summarized transcript (${result.source}).`);
+      showStatus(t('toast.summarizedTranscript', { source: result.source }));
     } catch (err) {
       showError(err.message);
     }
@@ -3169,9 +3183,9 @@ if (formMcpUpdateEvent) {
         const eventId = document.getElementById('update-event-id').value.trim();
         if (!eventId) throw new Error('Enter an Event ID to update.');
         const confirmed = await confirmAction({
-          title: 'Confirm Event Update',
-          message: `Apply updates to event ${eventId} via MCP update_event?`,
-          confirmLabel: 'Update Event',
+          title: t('confirm.updateEvent.title'),
+          message: t('confirm.updateEvent.msg', { eventId }),
+          confirmLabel: t('confirm.updateEvent.btn'),
           destructive: false,
         });
         if (!confirmed) return;
@@ -3194,7 +3208,7 @@ if (formMcpUpdateEvent) {
         if (updateVirtualEl) delete updateVirtualEl.dataset.touched;
         if (updateCohostingEl) delete updateCohostingEl.dataset.touched;
         showMcpResult('Updated Event Result', result, 'generic');
-        showStatus(`Updated event ${eventId}.`);
+        showStatus(t('toast.updatedEvent', { id: eventId }));
       } catch (err) {
         showError(err.message);
       }
@@ -3213,7 +3227,7 @@ if (formMcpRecordings) {
         const eventId = document.getElementById('recordings-event-id').value.trim();
         const result = await postJsonApi('/api/mcp/workflows/recordings', { eventId });
         showMcpResult(`Recordings for Event ${eventId}`, result, 'recordings');
-        showStatus(`Loaded ${result.recordings ? result.recordings.length : 0} recording(s).`);
+        showStatus(t('toast.loadedRecordings', { count: result.recordings ? result.recordings.length : 0 }));
       } catch (err) {
         showError(err.message);
       }
@@ -3230,7 +3244,7 @@ if (btnListAnalyticsDashboards) {
         const chapterId = document.getElementById('analytics-chapter-id').value.trim() || undefined;
         const result = await postJsonApi('/api/mcp/workflows/analytics-dashboard', { chapterId });
         showMcpResult('Analytics Dashboards', result, 'analytics-dashboards-list');
-        showStatus(`Found ${result.dashboards ? result.dashboards.length : 0} analytics dashboard(s).`);
+        showStatus(t('toast.foundDashboards', { count: result.dashboards ? result.dashboards.length : 0 }));
       } catch (err) {
         showError(err.message);
       }
@@ -3251,10 +3265,10 @@ if (formMcpAnalyticsDashboard) {
         const result = await postJsonApi('/api/mcp/workflows/analytics-dashboard', { dashboard, chapterId });
         if (!dashboard) {
           showMcpResult('Analytics Dashboards', result, 'analytics-dashboards-list');
-          showStatus(`Found ${result.dashboards ? result.dashboards.length : 0} analytics dashboard(s).`);
+          showStatus(t('toast.foundDashboards', { count: result.dashboards ? result.dashboards.length : 0 }));
         } else {
           showMcpResult(`Analytics Dashboard: ${dashboard}`, result, 'analytics-dashboard');
-          showStatus(`Loaded ${result.rows ? result.rows.length : 0} row(s) from dashboard "${dashboard}".`);
+          showStatus(t('toast.loadedDashboardRows', { count: result.rows ? result.rows.length : 0, name: dashboard }));
         }
       } catch (err) {
         showError(err.message);
@@ -3271,7 +3285,7 @@ if (btnMcpModerationCounts) {
       try {
         const result = await postJsonApi('/api/mcp/workflows/moderation-counts', {});
         showMcpResult('Forum Moderation Counts', result, 'moderation-counts');
-        showStatus(`Moderation totals: ${result.total ?? 0} awaiting review.`);
+        showStatus(t('toast.modTotals', { count: result.total ?? 0 }));
       } catch (err) {
         showError(err.message);
       }
@@ -3287,7 +3301,7 @@ if (btnMcpMyChapters) {
       try {
         const result = await fetchJsonApi('/api/mcp/my-chapters');
         showMcpResult('My Organized Chapters', result, 'my-chapters');
-        showStatus(`Found ${result.chapters ? result.chapters.length : 0} organized chapter(s).`);
+        showStatus(t('toast.foundMyChapters', { count: result.chapters ? result.chapters.length : 0 }));
       } catch (err) {
         showError(err.message);
       }
@@ -3315,7 +3329,7 @@ if (btnOrgTickets) {
         const eventId = requireOrgEventId();
         const result = await fetchJsonApi(`/api/organizer/events/${encodeURIComponent(eventId)}/tickets`);
         showMcpResult(`Organizer Tickets (Event ${eventId})`, result, 'organizer-tickets');
-        showStatus(`Loaded ${result.tickets ? result.tickets.length : 0} ticket tier(s).`);
+        showStatus(t('toast.loadedTickets', { count: result.tickets ? result.tickets.length : 0 }));
       } catch (err) {
         showError(err.message);
       }
@@ -3332,7 +3346,7 @@ if (btnOrgDiscounts) {
         const eventId = requireOrgEventId();
         const result = await fetchJsonApi(`/api/organizer/events/${encodeURIComponent(eventId)}/discounts`);
         showMcpResult(`Organizer Discounts (Event ${eventId})`, result, 'organizer-discounts');
-        showStatus(`Loaded ${result.discounts ? result.discounts.length : 0} discount code(s).`);
+        showStatus(t('toast.loadedDiscounts', { count: result.discounts ? result.discounts.length : 0 }));
       } catch (err) {
         showError(err.message);
       }
@@ -3349,7 +3363,7 @@ if (btnOrgCohostCandidates) {
         const eventId = requireOrgEventId();
         const result = await fetchJsonApi(`/api/organizer/events/${encodeURIComponent(eventId)}/cohost-candidates`);
         showMcpResult(`Eligible Co-host Chapters (Event ${eventId})`, result, 'organizer-cohost-candidates');
-        showStatus(`Found ${result.chapters ? result.chapters.length : 0} eligible co-host chapter(s).`);
+        showStatus(t('toast.foundCohostCandidates', { count: result.chapters ? result.chapters.length : 0 }));
       } catch (err) {
         showError(err.message);
       }
@@ -3376,7 +3390,7 @@ async function submitSetCohosting(allowsCohosting, triggerBtn) {
         allowsCohosting,
       });
       showMcpResult(`Co-hosting Setting Updated (Event ${eventId})`, result, 'generic');
-      showStatus(`Set allows_cohosting=${allowsCohosting} for event ${eventId}.`);
+      showStatus(t(allowsCohosting ? 'toast.cohostingEnabled' : 'toast.cohostingDisabled', { id: eventId }));
     } catch (err) {
       showError(err.message);
     }
@@ -3405,15 +3419,15 @@ if (btnOrgAddCohosts) {
           throw new Error('Enter one or more comma-separated chapter IDs (or load co-host candidates and click Queue ID).');
         }
         const confirmed = await confirmAction({
-          title: 'Add Co-host Chapters?',
-          message: `Add chapter(s) [${chapterIds.join(', ')}] as co-hosts on event ${eventId}?`,
-          confirmLabel: 'Add Co-hosts',
+          title: t('confirm.cohostAdd.title'),
+          message: t('confirm.cohostAdd.msg', { ids: chapterIds.join(', '), eventId }),
+          confirmLabel: t('confirm.cohostAdd.btn'),
           destructive: false,
         });
         if (!confirmed) return;
         const result = await postJsonApi(`/api/organizer/events/${encodeURIComponent(eventId)}/cohosts`, { chapterIds });
         showMcpResult(`Added Co-hosts (Event ${eventId})`, result, 'generic');
-        showStatus(`Added ${chapterIds.length} co-host chapter(s) to event ${eventId}.`);
+        showStatus(t('toast.addedCohosts', { count: chapterIds.length, id: eventId }));
       } catch (err) {
         showError(err.message);
       }
@@ -3437,7 +3451,7 @@ if (btnOrgAddAllCohosts) {
         if (!confirmed) return;
         const result = await postJsonApi(`/api/organizer/events/${encodeURIComponent(eventId)}/cohosts`, { addAll: true });
         showMcpResult(`Added All Chapters as Co-hosts (Event ${eventId})`, result, 'generic');
-        showStatus(`Added all eligible chapters as co-hosts for event ${eventId}.`);
+        showStatus(t('toast.addedAllCohosts', { id: eventId }));
       } catch (err) {
         showError(err.message);
       }
@@ -3476,7 +3490,7 @@ if (btnReportClearSelection) {
     for (const b of reportEventSearchResults.querySelectorAll('button[data-event-id]')) {
       b.textContent = 'Select';
     }
-    showStatus('Cleared selected event.');
+    showStatus(t('toast.clearedEvent'));
   });
 }
 
@@ -3541,9 +3555,9 @@ async function runReportEventSearch({ page = 1, allPages = false, triggerEl = bt
 
       if (events.length === 0) {
         reportEventSearchResults.replaceChildren(
-          createEl('p', { className: 'muted', text: 'No matching events found.' }),
+          createEl('p', { className: 'muted', text: t('ui.noMatchingEvents') }),
         );
-        showStatus('No matching events found.');
+        showStatus(t('ui.noMatchingEvents'));
         return;
       }
 
@@ -3610,7 +3624,7 @@ async function runReportEventSearch({ page = 1, allPages = false, triggerEl = bt
         if (page > 1) {
           const prevBtn = createEl('button', {
             className: 'btn btn-secondary btn-small',
-            text: 'Previous Page',
+            text: t('ui.prevPage'),
             attrs: { type: 'button' },
           });
           prevBtn.addEventListener('click', () => {
@@ -3621,7 +3635,7 @@ async function runReportEventSearch({ page = 1, allPages = false, triggerEl = bt
         if (hasMore) {
           const nextBtn = createEl('button', {
             className: 'btn btn-secondary btn-small',
-            text: 'Next Page',
+            text: t('ui.nextPage'),
             attrs: { type: 'button' },
           });
           nextBtn.addEventListener('click', () => {
@@ -3629,7 +3643,7 @@ async function runReportEventSearch({ page = 1, allPages = false, triggerEl = bt
           });
           const allBtn = createEl('button', {
             className: 'btn btn-secondary btn-small',
-            text: 'Load All Pages',
+            text: t('ui.loadAllPages'),
             attrs: { type: 'button' },
           });
           allBtn.addEventListener('click', () => {
@@ -3643,7 +3657,7 @@ async function runReportEventSearch({ page = 1, allPages = false, triggerEl = bt
       }
 
       reportEventSearchResults.replaceChildren(...outNodes);
-      showStatus(`Found ${events.length} event(s). Select one to populate Selected Event ID.`);
+      showStatus(t('toast.foundReportEvents', { count: events.length }));
     } catch (err) {
       showError(err.message);
     }
@@ -3762,7 +3776,7 @@ formReports.addEventListener('submit', async (event) => {
           scope === 'chapter'
             ? [
                 ...renderJsonChapterReport(parsed),
-                createEl('h3', { text: 'Raw JSON Payload' }),
+                createEl('h3', { text: t('ui.rawJsonPayload') }),
                 createEl('pre', { className: 'code-block', text }),
               ]
             : renderJsonEventReport(parsed, text);
@@ -3772,7 +3786,7 @@ formReports.addEventListener('submit', async (event) => {
       } else {
         reportOutput.replaceChildren(createEl('pre', { className: 'code-block', text }));
       }
-      showStatus(`Generated ${scope} report (${format}).`);
+      showStatus(t('toast.generatedReport', { scope, format }));
     } catch (err) {
       showError(err.message);
     }
@@ -3818,7 +3832,7 @@ btnDownloadReport.addEventListener('click', async () => {
       setTimeout(() => {
         URL.revokeObjectURL(objectUrl);
       }, 1000);
-      showStatus(`Downloaded report export "${filename}".`);
+      showStatus(t('toast.downloadedExport', { filename }));
     } catch (err) {
       showError(err.message);
     }
@@ -3840,3 +3854,20 @@ setLanguage(readLocalPref(PREF_LANG_KEY, DEFAULT_LANG), { persist: false });
 
 // Initialize on load
 void refreshHealthAndConfig();
+
+// Close open .info-tip popovers on outside click or Escape
+document.addEventListener('click', (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  for (const tip of document.querySelectorAll('details.info-tip[open]')) {
+    if (!target || !tip.contains(target)) {
+      tip.open = false;
+    }
+  }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  for (const tip of document.querySelectorAll('details.info-tip[open]')) {
+    tip.open = false;
+    tip.querySelector('summary')?.focus();
+  }
+});
