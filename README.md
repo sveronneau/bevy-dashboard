@@ -262,7 +262,7 @@ Start the server (`npm start` or `node dist/src/cli/index.js serve`) and open `h
 
 | Method & Path | Query / Body Parameters | Behavior & Notes |
 |---|---|---|
-| `GET /`, `/index.html`, `/styles.css`, `/app.js`, `/modules/*.js`, `/favicon.ico` | — | Serves dashboard assets (`Cache-Control: no-cache`, `STRICT_CSP_HEADER`), allowlisted ES modules (`dom.js`, `svg-charts.js`, `mcp-catalog.js`, `i18n.js`), and `204` for `/favicon.ico`. |
+| `GET /`, `/index.html`, `/styles.css`, `/app.js`, `/modules/*.js`, `/favicon.ico` | — | Serves dashboard assets (`Cache-Control: no-cache`, `STRICT_CSP_HEADER`), allowlisted ES modules (`dom.js`, `svg-charts.js`, `mcp-catalog.js`, `i18n.js`, `report-views.js`, `validation.js`), and `204` for `/favicon.ico`. |
 | `GET /api/health` | — | Returns `{ ok, configured, communityUrl, mcpEndpoint, authenticated, hasOrganizerSession, grantedScopes, redirectUri }` (works before `communityUrl` is set). `redirectUri` defaults to RFC 8252 loopback `http://127.0.0.1:<port>/api/auth/callback` even when bound to a non-loopback `serverHost`. |
 | `GET /api/config` | — | Returns `sanitizeConfig(activeConfig)` (`hasOrganizerSession` boolean; zero secrets/tokens). |
 | `POST /api/config` | JSON `RuntimeConfigPatch` | Applies mutable runtime config in memory, rebuilds clients, clears pending logins, returns `{ ok, config, health }`. Rejects immutable keys (`tokenStorePath`, `serverHost`, `serverPort`) with `400`. |

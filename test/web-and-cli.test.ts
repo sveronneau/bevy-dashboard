@@ -565,9 +565,19 @@ describe('M5 Web Server, Security & Organizer Dashboard', () => {
     assert.match(jsText, /from '\.\/modules\/dom\.js'/);
     assert.match(jsText, /from '\.\/modules\/svg-charts\.js'/);
     assert.match(jsText, /from '\.\/modules\/mcp-catalog\.js'/);
+    assert.match(jsText, /from '\.\/modules\/i18n\.js'/);
+    assert.match(jsText, /from '\.\/modules\/report-views\.js'/);
+    assert.match(jsText, /from '\.\/modules\/validation\.js'/);
 
     const moduleTexts: string[] = [jsText];
-    for (const modPath of ['/modules/dom.js', '/modules/svg-charts.js', '/modules/mcp-catalog.js']) {
+    for (const modPath of [
+      '/modules/dom.js',
+      '/modules/svg-charts.js',
+      '/modules/mcp-catalog.js',
+      '/modules/i18n.js',
+      '/modules/report-views.js',
+      '/modules/validation.js',
+    ]) {
       const modRes = await fetch(`${baseUrl}${modPath}`);
       assert.equal(modRes.status, 200, `Expected 200 for ${modPath}`);
       assert.equal(modRes.headers.get('x-content-type-options'), 'nosniff');

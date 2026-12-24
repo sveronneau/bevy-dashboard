@@ -72,12 +72,13 @@ export function createSafeLink(rawUrl, label) {
   });
 }
 
-export function fmtCurrency(amount, currency) {
+export function fmtCurrency(amount, currency, lang = 'en') {
   if (amount === null || amount === undefined || !Number.isFinite(Number(amount))) {
     return 'N/A';
   }
   const cur = currency || 'USD';
-  return `${Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
+  const locale = lang === 'fr' ? 'fr-CA' : 'en-CA';
+  return `${Number(amount).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
 }
 
 export function formatEventDate(rawDate) {

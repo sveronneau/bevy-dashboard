@@ -12,6 +12,7 @@
   <div class="google-accent-bar" aria-hidden="true"></div>
   <a class="skip-link" href="#main-content" data-i18n="skip.main">Skip to main content</a>
 
+  <div class="top-chrome">
   <header class="site-header">
     <div class="header-inner">
       <div class="brand">
@@ -32,7 +33,7 @@
         <button
           type="button"
           id="badge-community"
-          class="badge badge-neutral badge-button"
+          class="badge badge-neutral badge-button badge-compact-hide"
           title="Configure target Bevy community"
           data-i18n-title="header.badge.community.title"
         >Community: Checking...</button>
@@ -40,9 +41,10 @@
           type="button"
           id="badge-chapter"
           class="badge badge-button badge-neutral"
-          title="Set active chapter for this session"
+          title="Set active chapter for this session (Ctrl+K)"
           data-i18n-title="header.badge.chapter.title"
         >Chapter: Not set</button>
+        <kbd class="kbd-hint" aria-hidden="true">Ctrl+K</kbd>
         <span id="badge-auth" class="badge badge-neutral">MCP Auth: Checking...</span>
         <div class="header-prefs" role="group" aria-label="Display Preferences" data-i18n-aria-label="header.aria.prefs">
           <button
@@ -69,6 +71,11 @@
       </div>
     </div>
   </header>
+    <div class="banner-region">
+      <div id="status-banner" class="banner banner-status" role="status" aria-live="polite" hidden></div>
+      <div id="error-banner" class="banner banner-error" role="alert" aria-live="assertive" hidden></div>
+    </div>
+  </div>
 
   <main id="main-content" class="container">
     <section id="onboarding-gate" class="onboarding-gate" aria-labelledby="onboarding-title" hidden>
@@ -153,6 +160,7 @@
             <div class="onboarding-actions">
               <button type="submit" class="btn btn-primary" data-i18n="gate.chapter.btnContinue">Continue to Dashboard</button>
               <button type="button" id="btn-gate-chapter-search" class="btn btn-secondary" data-i18n="gate.chapter.btnSearch">Search Chapters</button>
+              <button type="button" id="btn-gate-chapter-skip" class="btn btn-secondary" data-i18n="gate.chapter.btnSkip">Skip for now</button>
               <button type="button" id="btn-gate-logout" class="btn btn-secondary" data-i18n="gate.chapter.btnLogout">Sign Out</button>
             </div>
           </form>
@@ -170,7 +178,7 @@
         <div class="hero-actions">
           <button type="button" id="hero-btn-reports" class="btn btn-primary" data-i18n="hero.btn.reports">Open Event Reports</button>
           <button type="button" id="hero-btn-connect" class="btn btn-secondary" data-i18n="hero.btn.connect">Configure Connection</button>
-          <button type="button" id="btn-hero-toggle" class="btn btn-secondary btn-small hero-toggle-btn" aria-expanded="true">Compact Banner</button>
+          <button type="button" id="btn-hero-toggle" class="btn btn-secondary btn-small hero-toggle-btn" aria-expanded="true" data-i18n="hero.btn.compact">Compact Banner</button>
         </div>
       </div>
       <div class="hero-visual" aria-hidden="true">
@@ -190,11 +198,6 @@
         </svg>
       </div>
     </section>
-
-    <div class="banner-region">
-      <div id="status-banner" class="banner banner-status" role="status" aria-live="polite" hidden></div>
-      <div id="error-banner" class="banner banner-error" role="alert" aria-live="assertive" hidden></div>
-    </div>
 
     <nav class="tabs-bar" aria-label="Workspace Sections" data-i18n-aria-label="nav.aria">
       <div role="tablist" aria-label="Organizer Dashboard Views" data-i18n-aria-label="tablist.aria" class="tablist">
@@ -259,18 +262,58 @@
       </div>
     </nav>
 
-    <!-- Panel 1: Public Explorer -->
+    <!-- Panel 1: Public Explorer (Bento Layout: Full-Width Events on Top) -->
     <section
       id="panel-public"
       role="tabpanel"
       aria-labelledby="tab-public"
       class="tab-panel"
     >
+      <section class="card">
+        <span class="card-eyebrow eyebrow-read" data-i18n="public.eyebrow">Public API</span>
+        <div class="card-title-row">
+          <h2 data-i18n="public.events.title">Public Events</h2>
+          <details class="info-tip">
+            <summary aria-label="Technical details" data-i18n-aria-label="info.techAria">i</summary>
+            <div class="info-tip-body" data-i18n="info.public.events">Read-only GET lookup via /api/event/, /api/chapter/{id}/event/, or /api/search/event/?chapter_id={id}. No login required.</div>
+          </details>
+        </div>
+        <form id="form-public-events" class="stack-form">
+          <div class="form-row">
+            <div class="field">
+              <label for="events-chapter" data-i18n="public.events.chapter">Chapter ID or Slug (optional)</label>
+              <input id="events-chapter" name="chapter" type="text" placeholder="e.g. sf-cloud-builders" data-i18n-placeholder="public.events.chapter.ph">
+            </div>
+            <div class="field">
+              <label for="events-status" data-i18n="public.events.status">Status (optional)</label>
+              <input id="events-status" name="status" type="text" placeholder="e.g. Published" data-i18n-placeholder="public.events.status.ph">
+            </div>
+            <div class="field">
+              <label for="events-search" data-i18n="public.events.search">Search query (optional)</label>
+              <input id="events-search" name="search" type="search" enterkeyhint="search" placeholder="Title or keyword" data-i18n-placeholder="public.events.search.ph">
+            </div>
+            <div class="field field-checkbox">
+              <input id="events-cohosting" name="allowsCohosting" type="checkbox">
+              <label for="events-cohosting" data-i18n="public.events.cohosting">Allows co-hosting only</label>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" data-i18n="public.events.btn">Search Public Events</button>
+          </div>
+        </form>
+        <div id="public-events-output" class="output-area"></div>
+      </section>
+
       <div class="grid-two">
         <section class="card">
-          <span class="card-eyebrow" data-i18n="public.eyebrow">Public API</span>
-          <h2 data-i18n="public.chapters.title">Chapters Directory</h2>
-          <p class="help-text">Unauthenticated read-only GET lookup via <code>/api/chapter/</code>.</p>
+          <span class="card-eyebrow eyebrow-read" data-i18n="public.eyebrow">Public API</span>
+          <div class="card-title-row">
+            <h2 data-i18n="public.chapters.title">Chapters Directory</h2>
+            <details class="info-tip">
+              <summary aria-label="Technical details" data-i18n-aria-label="info.techAria">i</summary>
+              <div class="info-tip-body" data-i18n="info.public.chapters">Unauthenticated read-only GET lookup via /api/chapter/ with /api/search/chapter/ fallback on 403/404.</div>
+            </details>
+          </div>
           <form id="form-public-chapters" class="inline-form">
             <div class="field">
               <label for="chapters-search" data-i18n="public.chapters.search">Search chapters</label>
@@ -282,52 +325,20 @@
         </section>
 
         <section class="card">
-          <span class="card-eyebrow" data-i18n="public.eyebrow">Public API</span>
-          <h2 data-i18n="public.events.title">Public Events</h2>
-          <p class="help-text">Read-only GET lookup via <code>/api/event/</code> or chapter events.</p>
-          <form id="form-public-events" class="stack-form">
-            <div class="form-row">
-              <div class="field">
-                <label for="events-chapter" data-i18n="public.events.chapter">Chapter ID or Slug (optional)</label>
-                <input id="events-chapter" name="chapter" type="text" placeholder="e.g. sf-cloud-builders" data-i18n-placeholder="public.events.chapter.ph">
-              </div>
-              <div class="field">
-                <label for="events-status" data-i18n="public.events.status">Status (optional)</label>
-                <input id="events-status" name="status" type="text" placeholder="e.g. Published" data-i18n-placeholder="public.events.status.ph">
-              </div>
+          <span class="card-eyebrow eyebrow-read" data-i18n="public.eyebrow">Public API</span>
+          <h2 data-i18n="public.detail.title">Event Snapshot &amp; Co-hosted Chapters</h2>
+          <p class="help-text" data-i18n="public.detail.help">Inspect normalized event details, speakers, agenda, and co-hosted partner chapters without credentials.</p>
+          <form id="form-public-event-detail" class="inline-form">
+            <div class="field">
+              <label for="public-event-id" data-i18n="public.detail.eventId">Event ID</label>
+              <input id="public-event-id" name="eventId" type="text" required placeholder="e.g. 5001" data-i18n-placeholder="public.detail.eventId.ph">
             </div>
-            <div class="form-row">
-              <div class="field">
-                <label for="events-search" data-i18n="public.events.search">Search query (optional)</label>
-                <input id="events-search" name="search" type="search" enterkeyhint="search" placeholder="Title or keyword" data-i18n-placeholder="public.events.search.ph">
-              </div>
-              <div class="field field-checkbox">
-                <input id="events-cohosting" name="allowsCohosting" type="checkbox">
-                <label for="events-cohosting" data-i18n="public.events.cohosting">Allows co-hosting only</label>
-              </div>
-            </div>
-            <div class="form-actions">
-              <button type="submit" class="btn btn-primary" data-i18n="public.events.btn">Search Public Events</button>
-            </div>
+            <button type="submit" class="btn btn-primary" data-i18n="public.detail.btnInspect">Inspect Event</button>
+            <button type="button" id="btn-public-cohosts" class="btn btn-secondary" data-i18n="public.detail.btnCohosts">Load Co-hosts</button>
           </form>
-          <div id="public-events-output" class="output-area"></div>
+          <div id="public-event-detail-output" class="output-area"></div>
         </section>
       </div>
-
-      <section class="card">
-        <span class="card-eyebrow" data-i18n="public.eyebrow">Public API</span>
-        <h2 data-i18n="public.detail.title">Event Snapshot &amp; Co-hosted Chapters</h2>
-        <p class="help-text" data-i18n="public.detail.help">Inspect normalized event details, speakers, agenda, and co-hosted partner chapters without credentials.</p>
-        <form id="form-public-event-detail" class="inline-form">
-          <div class="field">
-            <label for="public-event-id" data-i18n="public.detail.eventId">Event ID</label>
-            <input id="public-event-id" name="eventId" type="text" required placeholder="e.g. 5001" data-i18n-placeholder="public.detail.eventId.ph">
-          </div>
-          <button type="submit" class="btn btn-primary" data-i18n="public.detail.btnInspect">Inspect Event</button>
-          <button type="button" id="btn-public-cohosts" class="btn btn-secondary" data-i18n="public.detail.btnCohosts">Load Co-hosts</button>
-        </form>
-        <div id="public-event-detail-output" class="output-area"></div>
-      </section>
     </section>
 
     <!-- Panel 2: Organizer Assistant (MCP) -->
@@ -339,7 +350,7 @@
       hidden
     >
       <div id="mcp-auth-callout" class="warnings-box callout-row" hidden>
-        <p class="callout-text"><strong>OAuth sign-in required:</strong> Community Assistant MCP workflows require an authenticated Bevy organizer session before submitting.</p>
+        <p class="callout-text" data-i18n="mcp.authCallout.text">Sign in with your Bevy organizer account to run Community Assistant actions.</p>
         <button type="button" id="btn-mcp-goto-auth" class="btn btn-secondary btn-small" data-i18n="mcp.authCallout.btn">Go to Connection &amp; Auth</button>
       </div>
 
@@ -363,9 +374,12 @@
         </div>
       </section>
 
+      <details class="mcp-group" open>
+        <summary data-i18n="mcp.group.workflows">Chapter Workflows (1–10)</summary>
+        <div class="mcp-group-body">
       <div class="grid-two">
         <section class="card">
-          <span class="card-eyebrow" data-i18n="mcp.wf1.eyebrow">Workflow 1</span>
+          <span class="card-eyebrow eyebrow-write" data-i18n="mcp.wf1.eyebrow">Workflow 1</span>
           <h2 data-i18n="mcp.wf1.title">1. Draft Chapter Event</h2>
           <form id="form-mcp-draft" class="stack-form">
             <div class="form-row">
@@ -416,7 +430,7 @@
         </section>
 
         <section class="card">
-          <span class="card-eyebrow" data-i18n="mcp.wf2.eyebrow">Workflow 2</span>
+          <span class="card-eyebrow eyebrow-read" data-i18n="mcp.wf2.eyebrow">Workflow 2</span>
           <h2 data-i18n="mcp.wf2.title">2. Look Up Chapter Events</h2>
           <form id="form-mcp-lookup" class="stack-form">
             <div class="form-row">
@@ -444,7 +458,7 @@
         </section>
 
         <section class="card">
-          <span class="card-eyebrow" data-i18n="mcp.wf3.eyebrow">Workflow 3</span>
+          <span class="card-eyebrow eyebrow-write" data-i18n="mcp.wf3.eyebrow">Workflow 3</span>
           <h2 data-i18n="mcp.wf3.title">3. Attendee Check-In &amp; Attendance</h2>
           <p class="help-text" data-i18n="mcp.wf3.help">Check-In requires Event ID plus either Attendee ID or Registration ID. Attendance Summary requires Event ID only.</p>
           <form id="form-mcp-checkin" class="stack-form">
@@ -476,7 +490,7 @@
         </section>
 
         <section class="card">
-          <span class="card-eyebrow" data-i18n="mcp.wf4.eyebrow">Workflow 4</span>
+          <span class="card-eyebrow eyebrow-write" data-i18n="mcp.wf4.eyebrow">Workflow 4</span>
           <h2 data-i18n="mcp.wf4.title">4. Moderation Queue</h2>
           <form id="form-mcp-moderation" class="stack-form">
             <div class="form-row">
@@ -513,9 +527,14 @@
         </section>
 
         <section class="card">
-          <span class="card-eyebrow" data-i18n="mcp.wf5.eyebrow">Workflow 5</span>
-          <h2 data-i18n="mcp.wf5.title">5. Chapter Info</h2>
-          <p class="help-text" data-i18n="mcp.wf5.help">Reads chapter info via get_chapters. Leave update fields blank on GDG Community Assistant — update_chapter_info is not currently exposed by GDG MCP.</p>
+          <span class="card-eyebrow eyebrow-read" data-i18n="mcp.wf5.eyebrow">Workflow 5</span>
+          <div class="card-title-row">
+            <h2 data-i18n="mcp.wf5.title">5. Chapter Info</h2>
+            <details class="info-tip">
+              <summary aria-label="Technical details" data-i18n-aria-label="info.techAria">i</summary>
+              <div class="info-tip-body" data-i18n="mcp.wf5.help">Reads chapter info via get_chapters. Leave update fields blank on GDG Community Assistant — update_chapter_info is not currently exposed by GDG MCP.</div>
+            </details>
+          </div>
           <form id="form-mcp-chapter-info" class="stack-form">
             <div class="form-row">
               <div class="field">
@@ -546,7 +565,7 @@
         </section>
 
         <section class="card">
-          <span class="card-eyebrow" data-i18n="mcp.wf6.eyebrow">Workflows 6 &amp; 7</span>
+          <span class="card-eyebrow eyebrow-read" data-i18n="mcp.wf6.eyebrow">Workflows 6 &amp; 7</span>
           <h2 data-i18n="mcp.wf6.title">6. Search &amp; 7. Virtual Transcripts</h2>
           <form id="form-mcp-search" class="stack-form">
             <div class="form-row">
@@ -583,9 +602,14 @@
         </section>
 
         <section class="card">
-          <span class="card-eyebrow" data-i18n="mcp.wf8.eyebrow">Workflow 8</span>
-          <h2 data-i18n="mcp.wf8.title">8. Update Event</h2>
-          <p class="help-text">Modify an existing event via MCP <code>update_event</code> (requires <code>event:write</code> scope).</p>
+          <span class="card-eyebrow eyebrow-write" data-i18n="mcp.wf8.eyebrow">Workflow 8</span>
+          <div class="card-title-row">
+            <h2 data-i18n="mcp.wf8.title">8. Update Event</h2>
+            <details class="info-tip">
+              <summary aria-label="Technical details" data-i18n-aria-label="info.techAria">i</summary>
+              <div class="info-tip-body" data-i18n="info.mcp.updateEvent">Modifies an existing event via MCP update_event (requires event:write permission).</div>
+            </details>
+          </div>
           <form id="form-mcp-update-event" class="stack-form">
             <div class="form-row">
               <div class="field">
@@ -636,7 +660,7 @@
         </section>
 
         <section class="card">
-          <span class="card-eyebrow" data-i18n="mcp.wf9.eyebrow">Workflows 9 &amp; 10</span>
+          <span class="card-eyebrow eyebrow-read" data-i18n="mcp.wf9.eyebrow">Workflows 9 &amp; 10</span>
           <h2 data-i18n="mcp.wf9.title">9. Recordings &amp; 10. Analytics Dashboards</h2>
           <form id="form-mcp-recordings" class="inline-form">
             <div class="field">
@@ -673,11 +697,21 @@
           </div>
         </section>
       </div>
+        </div>
+      </details>
 
+      <details class="mcp-group">
+        <summary data-i18n="mcp.group.rest">Advanced Organizer REST (Cohosting, Tickets &amp; Discounts)</summary>
+        <div class="mcp-group-body">
       <section class="card card-org-rest">
-        <span class="card-eyebrow" data-i18n="mcp.orgRest.eyebrow">Authenticated Organizer REST API</span>
-        <h2 data-i18n="mcp.orgRest.title">Organizer REST: Cohosting, Tickets &amp; Discounts</h2>
-        <p class="help-text">Uses <code>/api/organizer/*</code> with your Bevy OAuth token or RAM-only <code>sessionid</code> cookie (separate from unauthenticated read-only Public Explorer routes).</p>
+        <span class="card-eyebrow eyebrow-danger" data-i18n="mcp.orgRest.eyebrow">Authenticated Organizer REST API</span>
+        <div class="card-title-row">
+          <h2 data-i18n="mcp.orgRest.title">Organizer REST: Cohosting, Tickets &amp; Discounts</h2>
+          <details class="info-tip">
+            <summary aria-label="Technical details" data-i18n-aria-label="info.techAria">i</summary>
+            <div class="info-tip-body" data-i18n="info.mcp.orgRest">Uses /api/organizer/* with your Bevy OAuth token or RAM-only sessionid cookie (separate from unauthenticated Public Explorer routes).</div>
+          </details>
+        </div>
         <form id="form-org-rest" class="stack-form">
           <div class="form-row">
             <div class="field">
@@ -702,6 +736,8 @@
           </div>
         </form>
       </section>
+        </div>
+      </details>
     </section>
 
     <!-- Panel 3: Event Reports -->
