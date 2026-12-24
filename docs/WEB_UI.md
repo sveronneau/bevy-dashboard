@@ -1,6 +1,6 @@
 # Bevy Community Manager — Web Organizer Dashboard Guide
 
-> Complete user and engineering guide for the Web Organizer Dashboard (`src/web/public/index.html`, `src/web/public/styles.css`, `src/web/public/app.js`, and `src/web/public/modules/{dom,svg-charts,mcp-catalog,i18n,report-views,validation}.js`) served by `bevy-manager serve`.
+> Complete user and engineering guide for the Web Organizer Dashboard (`src/web/public/index.html`, `src/web/public/styles.css`, `src/web/public/app.js`, and 10 focused ES modules under `src/web/public/modules/`) served by `bevy-manager serve`.
 
 ---
 

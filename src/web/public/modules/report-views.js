@@ -1,5 +1,6 @@
 import {
   createBadgePill,
+  createCopyIdButton,
   createEl,
   createKeyValueTable,
   createKpiCard,
@@ -8,6 +9,10 @@ import {
   fmtCurrency as fmtCurrencyBase,
   formatEventDate,
 } from './dom.js';
+import {
+  createShareSummaryButton,
+  formatReportShareSummary,
+} from './share-summary.js';
 import {
   buildForecastChartSvgNode,
   createProgressBarSvgNode,
@@ -949,6 +954,22 @@ export function renderJsonEventReport(report, rawJsonText) {
   const badges = createEl('div', { className: 'report-badges' });
   badges.appendChild(
     createBadgePill(tr(isPaid ? 'report.badge.paid' : 'report.badge.free'), isPaid ? 'info' : 'ok'),
+  );
+  if (report.event && report.event.id) {
+    badges.appendChild(
+      createCopyIdButton(report.event.id, {
+        label: tr('ui.copyId'),
+        onCopied: (id) => showStatus(tr('ui.copiedId', { id })),
+        onError: () => showStatus(tr('ui.clipboardFailed')),
+      }),
+    );
+  }
+  badges.appendChild(
+    createShareSummaryButton(() => formatReportShareSummary(report), {
+      label: tr('ui.shareSummary'),
+      onCopied: () => showStatus(tr('ui.copiedSummary')),
+      onError: () => showStatus(tr('ui.clipboardFailed')),
+    }),
   );
   for (const src of report.metadata.sourcesUsed) {
     badges.appendChild(

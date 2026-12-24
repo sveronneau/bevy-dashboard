@@ -818,6 +818,10 @@ export function createWebServer(
         ['/modules/i18n.js', 'modules/i18n.js'],
         ['/modules/validation.js', 'modules/validation.js'],
         ['/modules/report-views.js', 'modules/report-views.js'],
+        ['/modules/share-summary.js', 'modules/share-summary.js'],
+        ['/modules/public-explorer.js', 'modules/public-explorer.js'],
+        ['/modules/mcp-results.js', 'modules/mcp-results.js'],
+        ['/modules/tool-runner.js', 'modules/tool-runner.js'],
       ]);
       const moduleRelPath = allowedModules.get(pathname);
       if (method === 'GET' && moduleRelPath) {

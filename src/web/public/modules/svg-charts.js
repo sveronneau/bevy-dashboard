@@ -36,6 +36,8 @@ export const SAFE_SVG_REPORT_TAGS = new Set([
   'CIRCLE',
   'TEXT',
   'G',
+  'TITLE',
+  'DESC',
 ]);
 
 export const SAFE_SVG_ATTRS = new Set([
@@ -113,6 +115,9 @@ export function createProgressBarSvgNode(pct, fillClass, ariaLabel) {
     role: 'img',
     'aria-label': ariaLabel,
   });
+  const titleEl = createSvgEl('title');
+  titleEl.textContent = ariaLabel;
+  svg.appendChild(titleEl);
   svg.appendChild(
     createSvgEl('rect', {
       x: 0,
@@ -141,13 +146,17 @@ export function createSegmentedTierSvg(tier) {
   const fullW = Math.round(((tier.fullPriceSold || 0) / total) * 200);
   const discW = Math.round(((tier.discountedSold || 0) / total) * 200);
   const compW = Math.max(0, 200 - fullW - discW);
+  const mixLabel = `${tier.title} ticket mix: ${tier.fullPriceSold} full, ${tier.discountedSold} discounted, ${tier.compSold} comp`;
   const svg = createSvgEl('svg', {
     viewBox: '0 0 200 12',
     width: 200,
     height: 12,
     role: 'img',
-    'aria-label': `${tier.title} ticket mix: ${tier.fullPriceSold} full, ${tier.discountedSold} discounted, ${tier.compSold} comp`,
+    'aria-label': mixLabel,
   });
+  const mixTitle = createSvgEl('title');
+  mixTitle.textContent = mixLabel;
+  svg.appendChild(mixTitle);
   if ((tier.sold || 0) === 0) {
     svg.appendChild(createSvgEl('rect', { x: 0, y: 0, width: 200, height: 12, rx: 4, class: 'svg-track' }));
     return svg;
@@ -200,6 +209,9 @@ export function buildForecastChartSvgNode(report, simState) {
     role: 'img',
     'aria-label': 'Interactive cumulative registrations and forecast trajectory chart',
   });
+  const chartDesc = createSvgEl('desc');
+  chartDesc.textContent = `Cumulative registrations (${activeSold}) vs venue capacity (${simCap || 'unlimited'}) across ${history.length} historical days and ${milestones.length} forecast milestones.`;
+  svg.appendChild(chartDesc);
 
   for (let i = 0; i <= 4; i += 1) {
     const val = Math.round((yMax * i) / 4);
@@ -257,14 +269,16 @@ export function buildForecastChartSvgNode(report, simState) {
         class: 'svg-series-history',
       }),
     );
-    svg.appendChild(
-      createSvgEl('circle', {
-        cx: xForIdx(histAnchorIdx),
-        cy: yForVal(history[history.length - 1].cumulative),
-        r: 4,
-        class: 'svg-series-history-dot',
-      }),
-    );
+    const histDot = createSvgEl('circle', {
+      cx: xForIdx(histAnchorIdx),
+      cy: yForVal(history[history.length - 1].cumulative),
+      r: 4,
+      class: 'svg-series-history-dot',
+    });
+    const histTip = createSvgEl('title');
+    histTip.textContent = `${history[history.length - 1].date}: ${history[history.length - 1].cumulative} registered`;
+    histDot.appendChild(histTip);
+    svg.appendChild(histDot);
   }
 
   const anchorYVal = history.length > 0 ? history[history.length - 1].cumulative : activeSold;
@@ -294,6 +308,19 @@ export function buildForecastChartSvgNode(report, simState) {
         class: 'svg-series-optimistic',
       }),
     );
+    for (let i = 0; i < milestones.length; i += 1) {
+      const m = milestones[i];
+      const dot = createSvgEl('circle', {
+        cx: xForIdx(histAnchorIdx + 1 + i),
+        cy: yForVal(m.expectedTickets),
+        r: 3.5,
+        class: 'svg-series-history-dot',
+      });
+      const tip = createSvgEl('title');
+      tip.textContent = `${m.date}: Conservative ${m.conservativeTickets} | Expected ${m.expectedTickets} | Optimistic ${m.optimisticTickets}`;
+      dot.appendChild(tip);
+      svg.appendChild(dot);
+    }
   }
 
   if (simState && Array.isArray(simState.simPoints) && simState.simPoints.length > 0) {
