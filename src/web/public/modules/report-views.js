@@ -407,7 +407,7 @@ function buildForecastTabNodes(report) {
       card.appendChild(headP);
       card.appendChild(createEl('p', { className: 'help-text', text: action.detail }));
       if (action.impact) {
-        card.appendChild(createEl('p', { className: 'sim-delta-pos', text: `Impact: ${action.impact}` }));
+        card.appendChild(createEl('p', { className: 'playbook-impact', text: `Impact: ${action.impact}` }));
       }
       pbGrid.appendChild(card);
     }
@@ -1169,7 +1169,7 @@ export function renderJsonChapterReport(report) {
       filteredEvents.length > 0 ? Math.round(completenessSum / filteredEvents.length) : 0;
 
     const useBaseline = selectedYear === null;
-    const grid = createEl('div', { className: 'metrics-grid' });
+    const grid = createEl('div', { className: 'kpi-grid' });
     const cards = [
       ['Total Events', useBaseline ? report.metrics.totalEvents : filteredEvents.length],
       ['Total Registrations', useBaseline ? (report.metrics.totalRegistrations ?? 'N/A') : (hasReg ? totalReg : 'N/A')],
@@ -1185,9 +1185,9 @@ export function renderJsonChapterReport(report) {
       ['Avg Completeness', `${useBaseline ? report.metrics.averageCompletenessScorePct : avgCompleteness}%`],
     ];
     for (const [label, val] of cards) {
-      const card = createEl('div', { className: 'metric-card' });
-      card.appendChild(createEl('p', { className: 'metric-label', text: label }));
-      card.appendChild(createEl('p', { className: 'metric-value', text: val }));
+      const card = createEl('div', { className: 'kpi-card' });
+      card.appendChild(createEl('p', { className: 'kpi-label', text: label }));
+      card.appendChild(createEl('p', { className: 'kpi-value', text: val }));
       grid.appendChild(card);
     }
     kpiMount.replaceChildren(grid);
