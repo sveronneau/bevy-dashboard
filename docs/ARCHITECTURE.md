@@ -23,13 +23,13 @@
 ```mermaid
 flowchart TD
     subgraph Client["Browser Static Assets (src/web/public/)"]
-        HTML["index.html & styles.css (Strict CSP, Light/Dark, Forced-Colors)"]
+        HTML["index.html & styles.css (Tokenized CSS, sticky .top-chrome, Light/Dark, Forced-Colors)"]
         AppJS["app.js (State & Workflow Orchestrator)"]
         ModDom["modules/dom.js (Safe DOM, Fetch, Dialog & Table Helpers)"]
         ModSvg["modules/svg-charts.js (CSS-Tokenized SVGs & DOMParser Allowlist)"]
         ModCat["modules/mcp-catalog.js (MCP Scope Map & Access Classifier)"]
-        ModI18n["modules/i18n.js (EN / fr-CA Translations)"]
-        ModReports["modules/report-views.js (Event & Chapter Report Views)"]
+        ModI18n["modules/i18n.js (470 EN / fr-CA Main UI Keys)"]
+        ModReports["modules/report-views.js (Paid/Free Event & Chapter Report Views)"]
         ModVal["modules/validation.js (Accessible Validation Sync)"]
         HTML --> AppJS
         AppJS --> ModDom
@@ -146,8 +146,8 @@ src/
             ├── dom.js       # Safe DOM/URL/fetch/table/dialog primitives
             ├── svg-charts.js # CSS-tokenized SVG charts & DOMParser HTML allowlist sanitizer
             ├── mcp-catalog.js # Live GDG MCP tool scope map & access classifier
-            ├── i18n.js      # English (default) / fr-CA static & dynamic UI translations
-            ├── report-views.js # Event, Free-event, Simulator & Chapter rollup views
+            ├── i18n.js      # English (default) / fr-CA main UI translations (470 keys; generated reports stay English)
+            ├── report-views.js # Paid (4-tab) / Free (3-tab) Event, Simulator & Chapter rollup views
             └── validation.js # Accessible aria-invalid <-> :user-invalid sync
 scripts/
 ├── lint.mjs                 # Strict tsc --noEmit, recursive JS syntax, web CSP/MWG & hygiene scan
@@ -407,7 +407,7 @@ Every mutating `POST` route (`/api/config`, `/api/config/reset`, `/api/auth/logi
 | `GET /`, `GET /index.html` | `200 text/html; charset=utf-8` | Serves dashboard HTML with `STRICT_CSP_HEADER` and `Cache-Control: no-cache`. |
 | `GET /styles.css` | `200 text/css; charset=utf-8` | Serves dashboard stylesheet with `STRICT_CSP_HEADER`. |
 | `GET /app.js` | `200 application/javascript; charset=utf-8` | Serves ES module client entrypoint with `STRICT_CSP_HEADER`. |
-| `GET /modules/dom.js`, `/modules/svg-charts.js`, `/modules/mcp-catalog.js` | `200 application/javascript; charset=utf-8` | Serves allowlisted browser ES modules (`nosniff`, zero path traversal). |
+| `GET /modules/dom.js`, `/modules/svg-charts.js`, `/modules/mcp-catalog.js`, `/modules/i18n.js`, `/modules/report-views.js`, `/modules/validation.js` | `200 application/javascript; charset=utf-8` | Serves all 6 allowlisted browser ES modules (`nosniff`, zero path traversal). |
 | `GET /favicon.ico` | `204 No Content` | Prevents load-time console 404 requests. |
 
 #### Health & Runtime Configuration

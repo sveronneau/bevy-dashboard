@@ -1,12 +1,18 @@
 # Bevy Community Manager
 
-A zero-runtime-dependency TypeScript and Node.js application for Bevy and Google Developer Group (GDG) chapter organizers. It unifies the **Bevy Community Assistant MCP server**, **strictly read-only Bevy public HTTP `GET` APIs**, **optional Organizer Session API enrichment**, and **event/chapter reporting & forecasting**—delivered through both a full-featured CLI (`bevy-manager`) and a CSP-hardened Web Organizer Dashboard.
+A zero-runtime-dependency TypeScript and Node.js app for Bevy and Google Developer Group (GDG) chapter organizers. Manage events, check-ins, moderation, transcripts, and rich reports from either a **local Web Dashboard** or the **`bevy-manager` CLI**.
+
+> **Start in 30 seconds (no config file needed):**
+> ```sh
+> npm install && npm run build && npm start
+> ```
+> Open **`http://127.0.0.1:3847`**, click **Sign in with Bevy OAuth** (or **Continue in Public Mode**), pick your chapter (e.g., `gdg-montreal` / `954`), and explore.
 
 ## Documentation Index
 
-- **[Architecture & API Reference](docs/ARCHITECTURE.md)** — Module breakdown, OAuth 2.1 / MCP / Public API / Reporting data flows, complete HTTP API contract, error codes, CSRF/SSRF defenses, and CSP policies.
-- **[Web Organizer Dashboard Guide](docs/WEB_UI.md)** — Design system (`developers.google.com/program` & `gdg.community.dev`), session-sticky chapter/event state, 4-tab workflows, Find & Select Event, 4-subtab JSON analytics, What-If Simulator, `DOMParser` allowlist HTML rendering, and MWG/CSP lint rules.
-- **[UI/UX Review & Change Proposals](docs/UI_UX_REVIEW.md)** — Broad UX evaluation of the Web Organizer Dashboard and concrete P0/P1/P2 improvement proposals preserving strict CSP and Modern Web Guidance invariants.
+- **[Architecture & API Reference](docs/ARCHITECTURE.md)** — How everything connects, module map, all 6 ES modules, OAuth/MCP/Public/Reporting diagrams, HTTP routes, error codes, and security model.
+- **[Web Organizer Dashboard Guide](docs/WEB_UI.md)** — Plain-English guide to the 4 tabs, 3-group MCP workflows, `(i)` popovers, dark/light & `fr-CA` switches, session keys, Paid vs. Free reports, and MWG/CSP rules.
+- **[UI/UX Review & Change Proposals](docs/UI_UX_REVIEW.md)** — Historical PR #2 UX evaluation and proposal log.
 
 ---
 
@@ -37,8 +43,8 @@ flowchart TD
     end
 
     subgraph WebUI["Site Navigation & Native Dialogs"]
-        Gate["2-Step Onboarding Gate (Step 1 OAuth or Public Mode, Step 2 Chapter Picker)"]
-        Tabs["4 Workspace Tabs: Public Explorer, Organizer Assistant (MCP), Event Reports, Connection & Auth"]
+        Gate["2-Step Onboarding Gate (Step 1 OAuth or Public Mode, Step 2 Chapter Picker or Skip)"]
+        Tabs["4 Tabs: Public Explorer, MCP (3 Task Groups + REST), Reports (Paid 4-tab / Free 3-tab), Auth"]
         Dialogs["4 Native Dialogs: detail, chapter-picker, mcp-tool-runner, confirm-action"]
         Gate --> Tabs
         Tabs --> Dialogs
@@ -58,7 +64,7 @@ flowchart TD
     end
 
     subgraph Storage["Local Storage Boundaries"]
-        SessStore["Browser sessionStorage (Public Chapter/Event IDs & UI Prefs Only)"]
+        SessStore["Browser Storage (6 sessionStorage IDs/UI + 2 localStorage theme/lang prefs)"]
         RamSess["Server RAM (organizerSessionId Cookie Only)"]
         TokenFile["FileTokenStore (.bevy-manager/tokens.json, 0600 POSIX)"]
     end
@@ -239,13 +245,13 @@ Start the server (`npm start` or `node dist/src/cli/index.js serve`) and open `h
   - Signing out returns cleanly to Step 1.
 - **Design Language**: Redesigned UI inspired by `https://developers.google.com/program` and `https://gdg.community.dev/`, featuring a 4-color `.google-accent-bar`, sticky frosted `.site-header` with GDG bracket logo, collapsible `.hero-banner` with quick CTAs (`Open Event Reports`, `Configure Connection`, `Compact Banner`), sticky dismissible `.banner-region` status/error notifications, `withBusyAction()` duplicate-submit/`aria-busy` guards, Material 3 pill buttons/tabs, CSS-tokenized `.svg-*` charts, Google palette tokens, tabular numerals, light/dark `color-scheme`, OS `text-scale: scale`, `forced-colors: active`, and `prefers-reduced-motion` support.
 - **Header Badges, Theme/Language Controls & Session Persistence**:
-  - Clickable `#badge-community` jumps to Connection & Auth settings; clickable `#badge-chapter` opens the native `<dialog id="chapter-picker-dialog" closedby="any">` quick-switch modal to set, search, or clear the active chapter without leaving the current tab; `#badge-auth` shows live MCP OAuth state.
-  - Header controls include a **Dark Mode (default) / Light Mode** toggle (`#btn-theme-toggle`, `localStorage` `bevy_manager_theme`) and an **English (default) / French** switcher (`#btn-lang-en` / `#btn-lang-fr`, `localStorage` `bevy_manager_lang`, backed by `src/web/public/modules/i18n.js`).
-  - `window.sessionStorage` persists public identifiers and UI prefs only (zero secrets): `bevy_manager_session_chapter` (`{ id, slug, title, input }`), `bevy_manager_session_event` (`{ id, title, startDate }`), `bevy_manager_session_community`, `bevy_manager_hero_compact`, and `bevy_manager_gate_skip_public`.
+  - Clickable `#badge-community` jumps to Connection & Auth settings; clickable `#badge-chapter` opens the native `<dialog id="chapter-picker-dialog" closedby="any">` quick-switch modal (`Ctrl+K` / `Cmd+K` outside onboarding & open dialogs) to set, search, or clear the active chapter without leaving the current tab; `#badge-auth` shows live MCP OAuth state.
+  - Header controls include a **Dark Mode (default) / Light Mode** toggle (`#btn-theme-toggle`, `localStorage` `bevy_manager_theme`) and an **English (default) / French (`fr-CA`)** switcher (`#btn-lang-en` / `#btn-lang-fr`, `localStorage` `bevy_manager_lang`, `470` EN/FR keys in `src/web/public/modules/i18n.js` covering the **main UI**; generated report bodies stay English).
+  - `window.sessionStorage` persists **6** public identifiers/UI prefs only (zero secrets): `bevy_manager_session_chapter` (`{ id, slug, title, input }`), `bevy_manager_session_event` (`{ id, title, startDate }`), `bevy_manager_session_community`, `bevy_manager_hero_compact`, `bevy_manager_gate_skip_public`, and `bevy_manager_gate_skip_chapter`.
   - Setting an active chapter (e.g., `gdg-montreal` / `954`) triggers `resolveSessionChapterMetadata()` to populate public chapter inputs with `slug || id || input` and MCP numeric chapter inputs with `id || input || slug`; switching `communityUrl` clears stale chapter/event session state.
 - **4 Accessible Workspace Tabs** (full `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard navigation + `#tab=public|mcp|reports|auth` URL hash sync):
-  1. **Public Explorer**: Guided cold-start starters (or auto-load when a chapter is set), Chapters Directory (clicking a chapter title sets the active session chapter), Public Events (with **Snapshot** modal via native `<dialog id="detail-dialog" closedby="any">` and **Report** handoff into Event Reports), and inline Event Snapshot & Co-hosts (with **Open in Event Reports** CTA).
-  2. **Organizer Assistant (MCP)**: Inline unauthenticated callout (`#mcp-auth-callout`), tool discovery with granted OAuth scopes strip, live filter, scope/status badges (`Ready`, `Missing: <scope>`, `Staff-Only`), and **Run Tool** schema-driven runner (`#mcp-tool-runner-dialog` -> `POST /api/mcp/tools/:toolName/call`), reusable confirmation modal (`#confirm-action-dialog`) for write/destructive actions, prominent **Workflow Result** card (`#mcp-result-card`), Workflows 1–10 cards (including **Update Event**, **Recordings**, **Analytics Dashboards**, **Moderation Counts**, and **My Chapters**), Check-In mutual requirement cue & client-side validation, `#draft-start-picker` (`datetime-local` + **Fill Next Week (+7d)** + ISO 8601 validation), and a separated **Organizer REST** card (`/api/organizer/events/:id/*` for tickets, discounts, and co-hosting management).
+  1. **Public Explorer**: Guided cold-start starters (auto-re-rendered when toggling `EN <-> FR`), Chapters Directory (clicking a chapter title sets the active session chapter), Public Events (paginated `20`/page + **Show All**, with **Snapshot** modal via native `<dialog id="detail-dialog" closedby="any">` and **Report** handoff into Event Reports), and inline Event Snapshot & Co-hosts (with **Open in Event Reports** CTA).
+  2. **Organizer Assistant (MCP)**: Inline unauthenticated callout (`#mcp-auth-callout`), tool discovery with granted OAuth scopes strip, live filter, scope/status badges (`Ready`, `Missing: <scope>`, `Staff-Only`), and **Run Tool** schema-driven runner (`#mcp-tool-runner-dialog` -> `POST /api/mcp/tools/:toolName/call`), reusable confirmation modal (`#confirm-action-dialog`) for write/destructive actions, prominent **Workflow Result** card (`#mcp-result-card`), Workflows 1–10 organized into **3 collapsible `.mcp-group` task sections** (**Events** open by default, **Attendees & Moderation** collapsed, **Chapter & Media** collapsed), floating **`(i)` technical popovers** (`24x24px` desktop / `44x44px` touch, `Escape` / outside-click close), and a 4th collapsed **Advanced Organizer REST** card (`/api/organizer/events/:id/*` for tickets, discounts, and co-hosting management).
   3. **Event Reports**:
      - Switch between **Single Event Report** and **Chapter Rollup Report**.
      - Integrated **Find & Select Event** subpanel (`#report-event-finder`) inside `#form-reports` with auto-filled active chapter, status filter (`#report-event-search-status`), pagination (**Previous** / **Next** / **Load All Pages**), **Clear Selection**, IME-safe `Enter` handling, and one-click row selection (`#report-selected-event-bar`). Year filter inputs were intentionally removed from the Web UI; **Download Export** uses `fetch()` + `Blob` + `URL.createObjectURL()` so HTTP errors show in-place.
