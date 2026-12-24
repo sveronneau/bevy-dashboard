@@ -1,6 +1,6 @@
 # Bevy Community Manager — Web Organizer Dashboard Guide
 
-> Complete user and engineering guide for the Web Organizer Dashboard (`src/web/public/index.html`, `src/web/public/styles.css`, `src/web/public/app.js`, and `src/web/public/modules/{dom,svg-charts,mcp-catalog,i18n}.js`) served by `bevy-manager serve`.
+> Complete user and engineering guide for the Web Organizer Dashboard (`src/web/public/index.html`, `src/web/public/styles.css`, `src/web/public/app.js`, and `src/web/public/modules/{dom,svg-charts,mcp-catalog,i18n,report-views,validation}.js`) served by `bevy-manager serve`.
 
 ---
 
@@ -96,6 +96,12 @@ The Web Organizer Dashboard uses a design system inspired by `https://developers
     - `#hero-btn-reports`: Activates `#tab-reports` and focuses `#report-event-search-query`.
     - `#hero-btn-connect`: Activates `#tab-auth` and focuses `#cfg-community-url`.
     - `#btn-hero-toggle`: Persists compact/expanded banner preference in `sessionStorage` (`bevy_manager_hero_compact`). Secondary tabs automatically render `.hero-banner.hero-compact` to keep forms above the fold.
+- **Design & Ergonomics Upgrades**:
+  - **Single-Row Glassmorphic Topbar**: Deep obsidian dark palette (`#0d1117` / `#161b22` with hairline borders) and airy light palette (`#f6f8fa` / `#ffffff`); `#badge-community` hides compactly below `64rem`, `#badge-chapter` uses tonal blue (`.badge-chapter-active`) with a `Ctrl+K` / `Cmd+K` quick-switch shortcut, and mobile (`<48rem`) uses a non-sticky header to maximize above-the-fold space.
+  - **Clean 4-Column Mobile Tabs**: Single tonal active pill indicator (zero double underline) that switches to a 4-column equal-width grid below `48rem` (zero horizontal scrollbar or mid-word clipping).
+  - **Bento Public Explorer & Paginated Events**: Full-width **Public Events** card on top with client-side pagination (`20`/page + **Show All**) inside a sticky-header scrollable container (`.table-scroll-cap`), paired with balanced 2-column **Chapters Directory** and **Event Snapshot** cards underneath.
+  - **Auto-Dismiss Status Toasts & Step 2 Skip**: Success banners auto-dismiss after `4.5s` (paused on hover), error banners stay sticky until dismissed, and **Onboarding Step 2** includes **Skip for now** (`#btn-gate-chapter-skip`) so signed-in users can jump straight to Public Explorer or Event Reports.
+
 - **Google Color Tokens, Dark-Default Theme & Typography**:
   - Defaults to **Dark Mode** (`<html lang="en" data-theme="dark">`) with a header toggle (`#btn-theme-toggle`) switching between dark and light palettes (`:root[data-theme="dark"]` / `:root[data-theme="light"]`, persisted in `localStorage` as `bevy_manager_theme`).
   - Includes an **English (default) / French** header language switcher (`#btn-lang-en` / `#btn-lang-fr` backed by `src/web/public/modules/i18n.js`, persisted in `localStorage` as `bevy_manager_lang`) using safe `textContent` / `setAttribute` updates only.
@@ -132,6 +138,7 @@ Client-side state persists across page reloads within the browser tab via five `
 | `bevy_manager_session_community` | `string \| null` | Tracks the active `communityUrl`; switching to a different community automatically clears stale chapter and event session state. |
 | `bevy_manager_hero_compact` | `'true' \| 'false'` | Remembers whether the organizer compacted the hero banner across reloads. |
 | `bevy_manager_gate_skip_public` | `'true'` | Remembers if the organizer explicitly bypassed the Step 1 OAuth gate to use public read-only mode in the current tab. |
+| `bevy_manager_gate_skip_chapter` | `'true'` | Remembers if a signed-in organizer clicked **Skip for now** on Step 2 to jump directly into the dashboard without picking a chapter. |
 
 **Public Slug vs. MCP Numeric ID Syncing (`setSessionChapter` & `resolveSessionChapterMetadata`)**:
 - Public API inputs (`#cfg-default-chapter`, `#events-chapter`, `#report-event-search-chapter`, and `#report-target` when `#report-scope` is `chapter`) receive `getPublicChapterValue()` (`slug || id || input`, e.g., `gdg-montreal`).
