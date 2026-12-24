@@ -40,6 +40,7 @@ let activeRunnerTool = null;
 let activeRunnerGetters = [];
 
 export function openMcpToolRunner(tool) {
+  const latestHealth = ctx.getLatestHealth();
   const { mcpToolRunnerDialog, mcpToolRunnerTitle, mcpToolRunnerDesc, mcpToolRunnerMeta, mcpToolRunnerError, mcpToolRunnerFields, mcpToolRunnerRawJson } = ctx.getEls();
   if (!mcpToolRunnerDialog || !tool) return;
   activeRunnerTool = tool;
@@ -217,6 +218,7 @@ export function wireToolRunnerForm() {
           }
         }
 
+        const latestHealth = ctx.getLatestHealth();
         const isDestructive = DESTRUCTIVE_TOOL_PREFIX_RE.test(activeRunnerTool.name);
         const isWrite = WRITE_TOOL_PREFIX_RE.test(activeRunnerTool.name);
         if (isDestructive || isWrite) {
